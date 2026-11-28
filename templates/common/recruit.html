@@ -1,0 +1,395 @@
+{% extends 'common/base.html' %}
+
+{% block title %}Recruit — Task: Force!{% endblock %}
+
+{% block extra_css %}
+<style>
+    .recruit { max-width: 640px; margin: 0 auto; }
+
+    .recruit-head { text-align: center; margin-bottom: 1.5rem; }
+
+    .recruit-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.8rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--khaki);
+    }
+
+    .recruit-subtitle,
+    .slide-kicker,
+    .specimen-tag,
+    .recruit-counter {
+        font-family: 'Share Tech Mono', monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+    }
+
+    .recruit-subtitle { font-size: 0.75rem; margin-top: 0.4rem; }
+
+    /* Slides */
+    .slide {
+        background: var(--olive-mid);
+        border: 1px solid var(--khaki-dark);
+        border-radius: var(--radius);
+        padding: 1.75rem 1.75rem 1.5rem;
+        margin-bottom: 1rem;
+    }
+
+    .slide-kicker { font-size: 0.65rem; margin-bottom: 0.5rem; }
+
+    .slide-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.6rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--cream);
+        margin-bottom: 0.75rem;
+    }
+
+    .slide-text {
+        font-size: 1rem;
+        line-height: 1.65;
+        color: var(--cream-dark);
+        margin-bottom: 0.6rem;
+    }
+
+    .slide-text strong { color: var(--khaki); font-weight: 600; }
+
+    /* Examples: drawn in the app's style, clearly labelled and not interactive. */
+    .specimen {
+        position: relative;
+        margin-top: 1.25rem;
+        padding: 1.4rem 1rem 0.9rem;
+        background: var(--olive-dark);
+        border: 1px dashed var(--khaki-dark);
+        border-radius: var(--radius-sm);
+        pointer-events: none;
+        user-select: none;
+    }
+
+    .specimen-tag {
+        position: absolute;
+        top: 0.45rem;
+        left: 0.75rem;
+        font-size: 0.55rem;
+    }
+
+    .sp-row {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.3rem 0;
+        border-bottom: 1px solid var(--olive);
+        font-size: 0.9rem;
+        color: var(--cream-dark);
+    }
+
+    .sp-row:last-child { border-bottom: none; }
+
+    .sp-box {
+        width: 12px;
+        height: 12px;
+        border: 1px solid var(--khaki-dark);
+        border-radius: 2px;
+        flex-shrink: 0;
+    }
+
+    .sp-box.checked { background: var(--khaki); border-color: var(--khaki); }
+    .sp-row.done .sp-name { text-decoration: line-through; color: var(--muted); }
+    .sp-row.due .sp-box { border-color: var(--rust-light); }
+    .sp-name { flex: 1; min-width: 0; }
+
+    .sp-meta {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.62rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--khaki-muted);
+    }
+
+    .sp-meta.alert { color: var(--rust-light); }
+
+    .sp-points {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.7rem;
+        color: var(--khaki);
+    }
+
+    .sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+
+    .sp-card {
+        border: 1px solid var(--olive);
+        border-radius: var(--radius-sm);
+        padding: 0.55rem 0.7rem;
+        background: var(--olive-mid);
+    }
+
+    .sp-card.alert { border-color: var(--rust); border-left: 3px solid var(--rust-light); }
+
+    .sp-card-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--cream);
+        margin-bottom: 0.2rem;
+    }
+
+    .sp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.3rem; }
+
+    .sp-day {
+        border: 1px solid var(--olive);
+        border-radius: var(--radius-sm);
+        padding: 0.35rem 0.25rem;
+        text-align: center;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.6rem;
+        color: var(--muted);
+        min-height: 3.2rem;
+    }
+
+    .sp-day.today { border-color: var(--khaki); color: var(--khaki); }
+    .sp-day b { display: block; font-family: 'Barlow', sans-serif; font-size: 0.7rem; font-weight: 500; color: var(--cream-dark); margin-top: 0.25rem; }
+
+    /* Navigation (only with JavaScript) */
+    .recruit-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-top: 0.25rem;
+    }
+
+    .recruit-dots { display: flex; gap: 0.4rem; }
+
+    .recruit-dot {
+        width: 9px;
+        height: 9px;
+        padding: 0;
+        border: 1px solid var(--khaki-dark);
+        border-radius: 50%;
+        background: transparent;
+        cursor: pointer;
+    }
+
+    .recruit-dot[aria-current="step"] { background: var(--khaki); border-color: var(--khaki); }
+
+    .recruit-counter { font-size: 0.65rem; text-align: center; margin-top: 0.75rem; }
+
+    .recruit-final { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; }
+
+    .btn[hidden] { display: none; }
+
+    @media (max-width: 520px) {
+        .slide { padding: 1.25rem 1.1rem; }
+        .sp-grid { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="recruit">
+
+    <div class="recruit-head">
+        <h1 class="recruit-title">Recruit</h1>
+        <p class="recruit-subtitle">Basic training · nine short briefings</p>
+    </div>
+
+    <div class="recruit-slides" aria-roledescription="slideshow" aria-label="Task: Force! basic training">
+
+        <section class="slide" id="slide-1" aria-roledescription="slide" aria-label="1 of 9">
+            <p class="slide-kicker">Briefing 1 · The idea</p>
+            <h2 class="slide-title">Chores, as missions</h2>
+            <p class="slide-text">Task: Force! turns everyday things to do into <strong>missions</strong>: shopping, cleaning, training, one-off jobs.</p>
+            <p class="slide-text">Every time you tick something off, you earn <strong>one intel point</strong>. Untick it, and the point goes back.</p>
+            <div class="specimen" aria-hidden="true">
+                <span class="specimen-tag">Example</span>
+                <div class="sp-row done"><span class="sp-box checked"></span><span class="sp-name">Take out the bins</span><span class="sp-points">+1</span></div>
+                <div class="sp-row"><span class="sp-box"></span><span class="sp-name">Call the plumber</span></div>
+            </div>
+        </section>
+
+        <section class="slide" id="slide-2" aria-roledescription="slide" aria-label="2 of 9">
+            <p class="slide-kicker">Briefing 2 · Two ways to look</p>
+            <h2 class="slide-title">Deploy and Debrief</h2>
+            <p class="slide-text"><strong>Deploy</strong> shows your base as a map. Each building holds one kind of mission, and the <strong>next objective</strong> tells you where you're needed most.</p>
+            <p class="slide-text"><strong>Debrief</strong> shows everything in one list, sorted by urgency. Use whichever suits you; they show the same missions.</p>
+        </section>
+
+        <section class="slide" id="slide-3" aria-roledescription="slide" aria-label="3 of 9">
+            <p class="slide-kicker">Briefing 3 · Headquarters</p>
+            <h2 class="slide-title">One-off orders</h2>
+            <p class="slide-text">Missions you do once go to <strong>HQ</strong>, with a deadline if you want one. Overdue orders turn red on the map.</p>
+            <div class="specimen" aria-hidden="true">
+                <span class="specimen-tag">Example</span>
+                <div class="sp-row due"><span class="sp-box"></span><span class="sp-name">Renew passport</span><span class="sp-meta alert">2 days late</span></div>
+                <div class="sp-row"><span class="sp-box"></span><span class="sp-name">Book dentist</span><span class="sp-meta">Fri 10:00</span></div>
+            </div>
+        </section>
+
+        <section class="slide" id="slide-4" aria-roledescription="slide" aria-label="4 of 9">
+            <p class="slide-kicker">Briefing 4 · Supply</p>
+            <h2 class="slide-title">Shelves and shopping list</h2>
+            <p class="slide-text">The <strong>shelves</strong> count what you have at home. When a product runs low, it goes on the <strong>shopping list</strong> by itself.</p>
+            <p class="slide-text">Tick it off while shopping, and the shelves are restocked.</p>
+            <div class="specimen" aria-hidden="true">
+                <span class="specimen-tag">Example</span>
+                <div class="sp-grid">
+                    <div class="sp-card">
+                        <p class="sp-card-title">Shelves</p>
+                        <div class="sp-row"><span class="sp-name">Rice</span><span class="sp-meta">4</span></div>
+                        <div class="sp-row"><span class="sp-name">Milk</span><span class="sp-meta alert">0 · low</span></div>
+                    </div>
+                    <div class="sp-card">
+                        <p class="sp-card-title">Shopping list</p>
+                        <div class="sp-row"><span class="sp-box"></span><span class="sp-name">Milk</span><span class="sp-meta">×2</span></div>
+                        <div class="sp-row"><span class="sp-box"></span><span class="sp-name">Bread</span></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="slide" id="slide-5" aria-roledescription="slide" aria-label="5 of 9">
+            <p class="slide-kicker">Briefing 5 · Barracks</p>
+            <h2 class="slide-title">Duties, room by room</h2>
+            <p class="slide-text">Household duties live in <strong>rooms</strong>. A duty can repeat ("every 3 days"): once done, it comes back when it's due again.</p>
+            <p class="slide-text">Rename the rooms or add your own: Stacey's bedroom, the garage, Dad's office.</p>
+            <div class="specimen" aria-hidden="true">
+                <span class="specimen-tag">Example</span>
+                <div class="sp-grid">
+                    <div class="sp-card alert">
+                        <p class="sp-card-title">Kitchen</p>
+                        <div class="sp-row due"><span class="sp-box"></span><span class="sp-name">Dishes</span><span class="sp-meta alert">due</span></div>
+                    </div>
+                    <div class="sp-card">
+                        <p class="sp-card-title">Bathroom</p>
+                        <div class="sp-row"><span class="sp-box checked"></span><span class="sp-name">Towels</span><span class="sp-meta">in 3d</span></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="slide" id="slide-6" aria-roledescription="slide" aria-label="6 of 9">
+            <p class="slide-kicker">Briefing 6 · Training ground</p>
+            <h2 class="slide-title">Your week of drills</h2>
+            <p class="slide-text">Plan exercises on the days you'll do them. A drill can be ticked on its day or later that week, never in advance.</p>
+            <p class="slide-text">Training is <strong>personal</strong>: it stays on your own base.</p>
+            <div class="specimen" aria-hidden="true">
+                <span class="specimen-tag">Example</span>
+                <div class="sp-week">
+                    <div class="sp-day">Mon<b>Run</b></div>
+                    <div class="sp-day">Tue</div>
+                    <div class="sp-day today">Wed<b>Plank</b></div>
+                    <div class="sp-day">Thu</div>
+                    <div class="sp-day">Fri<b>Squats</b></div>
+                    <div class="sp-day">Sat</div>
+                    <div class="sp-day">Sun</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="slide" id="slide-7" aria-roledescription="slide" aria-label="7 of 9">
+            <p class="slide-kicker">Briefing 7 · Rec room</p>
+            <h2 class="slide-title">Free time, organised</h2>
+            <p class="slide-text">The <strong>Rec room</strong> holds the leisure side: one-off outings and plans, and <strong>lists</strong> for packing, films to watch or gift ideas.</p>
+            <div class="specimen" aria-hidden="true">
+                <span class="specimen-tag">Example</span>
+                <div class="sp-row"><span class="sp-box"></span><span class="sp-name">Picnic at the lake</span><span class="sp-meta">Sun</span></div>
+                <div class="sp-row"><span class="sp-box checked"></span><span class="sp-name">Packing: swimsuits</span><span class="sp-meta">list · 3/8</span></div>
+            </div>
+        </section>
+
+        <section class="slide" id="slide-8" aria-roledescription="slide" aria-label="8 of 9">
+            <p class="slide-kicker">Briefing 8 · Units</p>
+            <h2 class="slide-title">Bring in your people</h2>
+            <p class="slide-text">You start as a <strong>Lone Wolf</strong>, with a base of your own. Form a <strong>unit</strong> and share its invite link: the family gets a shared shopping list, pantry and chores.</p>
+            <p class="slide-text">Already set things up alone? When you form the unit, you can bring your supplies and chores along.</p>
+        </section>
+
+        <section class="slide" id="slide-9" aria-roledescription="slide" aria-label="9 of 9">
+            <p class="slide-kicker">Briefing 9 · Funds</p>
+            <h2 class="slide-title">Keep an eye on spending</h2>
+            <p class="slide-text">Log what you spend on a mission, and set a <strong>monthly budget</strong> if you want one. It resets on the first of every month.</p>
+            <p class="slide-text">That's basic training done, operative.</p>
+            <div class="recruit-final">
+                {% if user.is_authenticated %}
+                <a href="{% url 'deploy' %}" class="btn btn-primary">Report for duty</a>
+                <a href="{% url 'index' %}" class="btn btn-ghost">Back to base</a>
+                {% else %}
+                <a href="{% url 'register' %}" class="btn btn-primary">Enlist</a>
+                <a href="{% url 'login' %}" class="btn btn-ghost">Log in</a>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <nav class="recruit-nav" aria-label="Briefings" hidden>
+        <button type="button" class="btn btn-ghost" data-step="-1">← Previous</button>
+        <div class="recruit-dots"></div>
+        <button type="button" class="btn btn-primary" data-step="1">Next →</button>
+    </nav>
+    <p class="recruit-counter" aria-live="polite" hidden></p>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const slides = [...document.querySelectorAll(".slide")];
+    const nav = document.querySelector(".recruit-nav");
+    const dots = nav.querySelector(".recruit-dots");
+    const prev = nav.querySelector('[data-step="-1"]');
+    const next = nav.querySelector('[data-step="1"]');
+    const counter = document.querySelector(".recruit-counter");
+    let current = 0;
+
+    slides.forEach((slide, index) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "recruit-dot";
+        dot.setAttribute("aria-label", `Briefing ${index + 1}`);
+        dot.addEventListener("click", () => show(index));
+        dots.append(dot);
+    });
+
+    function show(index, focus = true) {
+        current = Math.max(0, Math.min(index, slides.length - 1));
+        slides.forEach((slide, i) => { slide.hidden = i !== current; });
+        [...dots.children].forEach((dot, i) => {
+            if (i === current) dot.setAttribute("aria-current", "step");
+            else dot.removeAttribute("aria-current");
+        });
+        // Hidden, not disabled: a disabled button gives no feedback and can't be focused.
+        prev.hidden = current === 0;
+        next.hidden = current === slides.length - 1;
+        counter.textContent = `Briefing ${current + 1} of ${slides.length}`;
+        history.replaceState(null, "", `#slide-${current + 1}`);
+        if (focus) slides[current].querySelector(".slide-title").focus({ preventScroll: true });
+    }
+
+    slides.forEach((slide) => slide.querySelector(".slide-title").setAttribute("tabindex", "-1"));
+
+    nav.addEventListener("click", (event) => {
+        const step = event.target.closest("[data-step]");
+        if (step) show(current + Number(step.dataset.step));
+    });
+
+    document.addEventListener("keydown", (event) => {
+        if (event.target.matches("input, textarea, select")) return;
+        if (event.key === "ArrowRight") show(current + 1);
+        if (event.key === "ArrowLeft") show(current - 1);
+    });
+
+    const fromHash = Number(location.hash.replace("#slide-", "")) - 1;
+    nav.hidden = false;
+    counter.hidden = false;
+    show(Number.isInteger(fromHash) && fromHash >= 0 ? fromHash : 0, false);
+})();
+</script>
+{% endblock %}
+

@@ -518,3 +518,16 @@ class MapContextTests(SimpleTestCase):
         self.assertEqual((ctx["map_width"], ctx["map_height"]), (160, 160))
         self.assertEqual(len(ctx["tiles"]), 25)
 
+
+class RecruitTests(TestCase):
+    def test_visitors_are_invited_to_enlist(self):
+        response = self.client.get(reverse("recruit"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("register"))
+
+    def test_operatives_are_sent_to_deploy(self):
+        user = get_user_model().objects.create_user("operative", password="x")
+        create_personal_unit(user)
+        self.client.force_login(user)
+        response = self.client.get(reverse("recruit"))
+        self.assertContains(response, "Report for duty")

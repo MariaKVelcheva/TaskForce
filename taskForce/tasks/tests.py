@@ -9,14 +9,15 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from taskForce.tasks.forms import CreateTaskForm, LocationQuickAddForm, UpdateTaskForm
+from taskForce.tasks.forms import CreateTaskForm, LocationQuickAddForm, UpdateTaskForm, ChoreItemForm
 from taskForce.tasks.items import item_progress
 from taskForce.tasks.locations import (
     LOCATIONS, location_previews, location_summary, missions_at, next_objective,
 )
 from taskForce.tasks.models import (
-    ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Exercise,
+    ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Exercise, Room,
 )
+from taskForce.tasks.rooms import room_cards, GENERAL
 from taskForce.tasks.urgency import bucket_for, group_by_urgency, urgency_key, with_urgency
 from taskForce.units.models import Membership
 from taskForce.units.services import create_personal_unit, create_unit
@@ -1017,3 +1018,207 @@ class WorkoutFormTests(TaskTestCase):
     def test_minutes_are_optional(self):
         self.add(reps="3 × 10")
         self.assertIsNone(WorkoutItem.objects.get(task=self.workout).duration)
+
+
+class RoomTestCase(TaskTestCase):
+    """The operative's personal chore rota and its default rooms."""
+
+    DEFAULTS = ["Kitchen", "Bathroom", "Bedroom", "Living room", "Outdoor"]
+
+    def setUp(self):
+        self.chores = self.singleton(TaskType.CHORES)
+        self.kitchen = self.chores.rooms.get(name="Kitchen")
+
+    def duty(self, name="sweep", room=None, **fields):
+        return ChoreItem.objects.create(task=self.chores, name=name, room=room, **fields)
+
+    def other_rota(self):
+        stranger = User.objects.create_user("stranger", password="x")
+        return create_personal_unit(stranger).tasks.get(type=TaskType.CHORES)
+
+
+class RoomModelTests(RoomTestCase):
+    def test_new_unit_gets_the_default_rooms_in_order(self):
+        rooms = list(self.chores.rooms.values_list("name", "position"))
+        self.assertEqual(rooms, [(name, i) for i, name in enumerate(self.DEFAULTS)])
+
+    def test_group_unit_gets_the_default_rooms_too(self):
+        family = create_unit(name="Family", commander=self.user)
+        rota = self.singleton(TaskType.CHORES, unit=family)
+        self.assertEqual(list(rota.rooms.values_list("name", flat=True)), self.DEFAULTS)
+
+    def test_new_room_goes_to_the_end(self):
+        office = Room.objects.create(task=self.chores, name="Dad's office")
+        self.assertEqual(office.position, len(self.DEFAULTS))
+
+    def test_same_name_different_case_is_rejected_by_the_database(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Room.objects.create(task=self.chores, name="KITCHEN")
+
+    def test_same_name_in_another_rota_is_allowed(self):
+        self.assertTrue(self.other_rota().rooms.filter(name="Kitchen").exists())
+
+    def test_deleting_a_room_moves_its_duties_to_general(self):
+        dishes = self.duty("dishes", room=self.kitchen)
+        self.kitchen.delete()
+        dishes.refresh_from_db()
+        self.assertIsNone(dishes.room)
+
+
+class RoomCardsTests(RoomTestCase):
+    def cards(self):
+        return room_cards(self.chores, timezone.now())
+
+    def card(self, label):
+        return next(card for card in self.cards() if card["label"] == label)
+
+    def test_rooms_in_order_then_general_last(self):
+        cards = self.cards()
+        self.assertEqual([str(c["label"]) for c in cards], self.DEFAULTS + ["General"])
+        self.assertEqual([c["code"] for c in cards], ["RM-01", "RM-02", "RM-03", "RM-04", "RM-05", "GEN"])
+        self.assertEqual(cards[-1]["key"], GENERAL)
+        self.assertIsNone(cards[-1]["room"])
+
+    def test_duties_without_a_room_are_in_general(self):
+        sweep = self.duty("sweep")
+        self.assertEqual(self.cards()[-1]["duties"], [sweep])
+
+    def test_counts_and_due_duties_first(self):
+        done = self.duty("fix shelf", room=self.kitchen, is_checked=True)
+        due = self.duty("dishes", room=self.kitchen, frequency_days=1)
+        kitchen = self.card("Kitchen")
+        self.assertEqual((kitchen["due"], kitchen["total"]), (1, 2))
+        self.assertEqual(kitchen["duties"], [due, done])
+
+    def test_resting_duty_knows_when_it_is_due_again(self):
+        now = timezone.now()
+        self.duty("fridge", room=self.kitchen, frequency_days=7, last_done_at=now - timedelta(days=2))
+        [fridge] = room_cards(self.chores, now)[0]["duties"]
+        self.assertEqual(fridge.due_in_days, 5)
+
+    def test_due_duty_has_no_countdown(self):
+        self.duty("dishes", room=self.kitchen, frequency_days=1)
+        [dishes] = self.card("Kitchen")["duties"]
+        self.assertIsNone(dishes.due_in_days)
+
+    def test_two_queries_whatever_the_number_of_rooms(self):
+        for i in range(3):
+            room = Room.objects.create(task=self.chores, name=f"Bedroom {i + 2}")
+            self.duty(f"duty {i}", room=room)
+        with self.assertNumQueries(2):
+            self.cards()
+
+
+class ChoreFormRoomTests(RoomTestCase):
+    def form(self, room):
+        return ChoreItemForm({"name": "sweep", "room": room}, instance=ChoreItem(task=self.chores))
+
+    def test_accepts_its_own_room(self):
+        form = self.form(self.kitchen.pk)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["room"], self.kitchen)
+
+    def test_empty_room_means_general(self):
+        form = self.form("")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.cleaned_data["room"])
+
+    def test_rejects_another_units_room(self):
+        their_kitchen = self.other_rota().rooms.get(name="Kitchen")
+        form = self.form(their_kitchen.pk)
+        self.assertFalse(form.is_valid())
+        self.assertIn("room", form.errors)
+
+
+class RoomViewTests(RoomTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def messages_of(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request)]
+
+    def add(self, name, rota=None):
+        return self.client.post(reverse("add-room", args=[(rota or self.chores).pk]), {"name": name})
+
+    def rename(self, room, name, rota=None):
+        return self.client.post(
+            reverse("rename-room", args=[(rota or self.chores).pk, room.pk]), {"name": name},
+        )
+
+    def delete(self, room, rota=None):
+        return self.client.post(reverse("delete-room", args=[(rota or self.chores).pk, room.pk]))
+
+    def test_add_a_room(self):
+        response = self.add("Dad's office")
+        self.assertRedirects(response, reverse("deploy-location", args=["barracks"]))
+        self.assertEqual(self.chores.rooms.last().name, "Dad's office")
+
+    def test_adding_a_duplicate_room_shows_a_message(self):
+        response = self.add("KITCHEN")
+        self.assertEqual(self.chores.rooms.count(), len(self.DEFAULTS))
+        self.assertIn("There is already a room called KITCHEN.", self.messages_of(response))
+
+    def test_rename_a_room(self):
+        self.rename(self.kitchen, "Mess hall")
+        self.kitchen.refresh_from_db()
+        self.assertEqual(self.kitchen.name, "Mess hall")
+
+    def test_changing_only_the_case_of_its_own_name_is_allowed(self):
+        self.rename(self.kitchen, "KITCHEN")
+        self.kitchen.refresh_from_db()
+        self.assertEqual(self.kitchen.name, "KITCHEN")
+
+    def test_renaming_to_another_rooms_name_is_refused(self):
+        response = self.rename(self.kitchen, "bathroom")
+        self.kitchen.refresh_from_db()
+        self.assertEqual(self.kitchen.name, "Kitchen")
+        self.assertIn("There is already a room called bathroom.", self.messages_of(response))
+
+    def test_delete_a_room_keeps_its_duties(self):
+        dishes = self.duty("dishes", room=self.kitchen)
+        response = self.delete(self.kitchen)
+        self.assertFalse(Room.objects.filter(pk=self.kitchen.pk).exists())
+        dishes.refresh_from_db()
+        self.assertIsNone(dishes.room)
+        self.assertIn("Kitchen removed. Its duties moved to General.", self.messages_of(response))
+
+    def test_someone_elses_rota_is_404(self):
+        rota = self.other_rota()
+        their_kitchen = rota.rooms.get(name="Kitchen")
+        for response in (self.add("Mine now", rota), self.rename(their_kitchen, "Mine", rota),
+                         self.delete(their_kitchen, rota)):
+            with self.subTest(url=response.wsgi_request.path):
+                self.assertEqual(response.status_code, 404)
+        their_kitchen.refresh_from_db()
+        self.assertEqual(their_kitchen.name, "Kitchen")
+        self.assertEqual(rota.rooms.count(), len(self.DEFAULTS))
+
+    def test_another_rotas_room_through_my_rota_is_404(self):
+        their_kitchen = self.other_rota().rooms.get(name="Kitchen")
+        self.assertEqual(self.delete(their_kitchen).status_code, 404)
+        self.assertTrue(Room.objects.filter(pk=their_kitchen.pk).exists())
+
+    def test_get_is_not_allowed(self):
+        response = self.client.get(reverse("add-room", args=[self.chores.pk]))
+        self.assertEqual(response.status_code, 405)
+
+    def test_unsafe_next_is_ignored(self):
+        response = self.client.post(
+            reverse("add-room", args=[self.chores.pk]),
+            {"name": "Attic", "next": "https://evil.example/"},
+        )
+        self.assertRedirects(response, reverse("deploy-location", args=["barracks"]))
+
+    def test_add_duty_into_a_room(self):
+        self.client.post(reverse("add-item", args=[self.chores.pk]),
+                         {"name": "dishes", "room": self.kitchen.pk})
+        self.assertEqual(ChoreItem.objects.get(task=self.chores).room, self.kitchen)
+
+    def test_barracks_shows_one_card_per_room_plus_general(self):
+        Room.objects.create(task=self.chores, name="Stacey's bedroom")
+        response = self.client.get(reverse("deploy-location", args=["barracks"]))
+        self.assertEqual(len(response.context["cards"]), len(self.DEFAULTS) + 2)
+        self.assertContains(response, "Stacey&#x27;s bedroom")
+
+

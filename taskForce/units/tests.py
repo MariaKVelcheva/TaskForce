@@ -1,3 +1,6 @@
+from decimal import Decimal
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.db import IntegrityError, transaction
@@ -5,7 +8,10 @@ from django.test import TestCase
 from django.urls import reverse
 
 from taskForce.accounts.tests import PASSWORD
-from taskForce.tasks.models import TaskType
+from taskForce.budget.models import Spending
+from taskForce.tasks.models import TaskType, ChoreItem, GroceryItem, PantryItem, Room
+from taskForce.tasks.transfer import transfer_options, CHORES, SUPPLIES
+from taskForce.units.forms import CreateUnitForm
 from taskForce.units.services import create_personal_unit, create_unit
 from taskForce.units.models import Unit, Membership
 
@@ -320,3 +326,114 @@ class SettingsDialogTests(TestCase):
         self.client.post(reverse("delete-unit", kwargs={"pk": self.family.pk}))
 
         self.assertFalse(Unit.objects.filter(pk=self.family.pk).exists())
+
+
+class BringMissionsTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("operative", password="x")
+        self.base = create_personal_unit(self.user)
+        self.pantry = self.base.tasks.get(type=TaskType.PANTRY)
+        self.groceries = self.base.tasks.get(type=TaskType.GROCERIES)
+        self.chores = self.base.tasks.get(type=TaskType.CHORES)
+
+    def form_unit(self, bring=(), name="Family"):
+        return create_unit(name=name, commander=self.user, bring=bring)
+
+    def mission(self, unit, task_type):
+        return unit.tasks.get(type=task_type)
+
+    def test_supplies_move_with_their_links(self):
+        milk = PantryItem.objects.create(task=self.pantry, name="Milk", quantity=0, threshold=0)
+        linked = GroceryItem.objects.get(pantry_item=milk)  # created because milk is low
+        self.groceries.restocks_pantry = False
+        self.groceries.save(update_fields=["restocks_pantry"])
+
+        family = self.form_unit(bring=[SUPPLIES])
+
+        milk.refresh_from_db()
+        linked.refresh_from_db()
+        self.assertEqual(milk.task, self.mission(family, TaskType.PANTRY))
+        self.assertEqual(linked.task, self.mission(family, TaskType.GROCERIES))
+        self.assertEqual(linked.pantry_item, milk)
+        self.assertFalse(self.mission(family, TaskType.GROCERIES).restocks_pantry)
+        self.assertFalse(PantryItem.objects.filter(task=self.pantry).exists())
+        self.assertFalse(GroceryItem.objects.filter(task=self.groceries).exists())
+
+    def test_chores_move_with_their_rooms(self):
+        office = Room.objects.create(task=self.chores, name="Dad's office")
+        filing = ChoreItem.objects.create(task=self.chores, name="filing", room=office)
+
+        family = self.form_unit(bring=[CHORES])
+
+        rota = self.mission(family, TaskType.CHORES)
+        filing.refresh_from_db()
+        self.assertEqual((filing.task, filing.room), (rota, office))
+        self.assertIn("Dad's office", rota.rooms.values_list("name", flat=True))
+        self.assertEqual(rota.rooms.filter(name="Kitchen").count(), 1)
+        self.assertEqual(
+            list(self.chores.rooms.values_list("name", flat=True)),
+            ["Kitchen", "Bathroom", "Bedroom", "Living room", "Outdoor"],
+        )
+
+    def test_bringing_nothing_leaves_the_base_alone(self):
+        PantryItem.objects.create(task=self.pantry, name="Rice", quantity=3, threshold=0)
+        ChoreItem.objects.create(task=self.chores, name="sweep")
+
+        self.form_unit()
+
+        self.assertEqual(PantryItem.objects.filter(task=self.pantry).count(), 1)
+        self.assertEqual(ChoreItem.objects.filter(task=self.chores).count(), 1)
+
+    def test_only_the_chosen_missions_move(self):
+        PantryItem.objects.create(task=self.pantry, name="Rice", quantity=3, threshold=0)
+        ChoreItem.objects.create(task=self.chores, name="sweep")
+
+        self.form_unit(bring=[CHORES])
+
+        self.assertEqual(PantryItem.objects.filter(task=self.pantry).count(), 1)
+        self.assertFalse(ChoreItem.objects.filter(task=self.chores).exists())
+
+    def test_spending_history_stays_on_the_lone_wolf_base(self):
+        GroceryItem.objects.create(task=self.groceries, name="bread")
+        spent = Spending.objects.create(unit=self.base, task=self.groceries, amount=Decimal("4.20"), added_by=self.user)
+
+        self.form_unit(bring=[SUPPLIES])
+
+        spent.refresh_from_db()
+        self.assertEqual((spent.unit, spent.task), (self.base, self.groceries))
+
+    def test_a_failed_move_creates_no_unit(self):
+        ChoreItem.objects.create(task=self.chores, name="sweep")
+        with patch("taskForce.tasks.transfer.move_chores", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.form_unit(bring=[CHORES])
+        self.assertFalse(Unit.objects.filter(name="Family").exists())
+        self.assertEqual(ChoreItem.objects.filter(task=self.chores).count(), 1)
+
+    def test_a_personal_base_cannot_bring_missions(self):
+        with self.assertRaises(ValueError):
+            create_unit(name="x", commander=self.user, personal=True, bring=[CHORES])
+
+
+class BringMissionsFormTests(BringMissionsTests):
+    def form(self, data=None):
+        return CreateUnitForm(data, user=self.user)
+
+    def test_empty_missions_are_not_offered(self):
+        self.assertNotIn("bring", self.form().fields)
+
+    def test_missions_with_something_in_them_are_offered(self):
+        ChoreItem.objects.create(task=self.chores, name="sweep")
+        self.assertEqual([key for key, _label in transfer_options(self.base)], [CHORES])
+
+    def test_workouts_are_refused(self):
+        ChoreItem.objects.create(task=self.chores, name="sweep")
+        form = self.form({"name": "Gym crew", "bring": ["workouts"]})
+        self.assertFalse(form.is_valid())
+        self.assertIn("bring", form.errors)
+
+    def test_third_unit_has_nothing_left_to_bring(self):
+        ChoreItem.objects.create(task=self.chores, name="sweep")
+        self.form_unit(bring=[CHORES])
+        self.assertNotIn("bring", self.form().fields)
+

@@ -28,15 +28,27 @@ class CreateUnitView(LoginRequiredMixin, CreateView):
     form_class = CreateUnitForm
     template_name = "units/create-unit.html"
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
     def get_success_url(self):
         return reverse("details-unit", kwargs={"pk": self.object.pk})
 
     def form_valid(self, form):
+        bring = form.cleaned_data.get("bring", [])
         self.object = create_unit(
             name=form.cleaned_data["name"],
             commander=self.request.user,
+            bring=bring,
         )
         Avatar.objects.filter(user=self.request.user).update(active_unit=self.object)
+        if bring:
+            labels = dict(form.fields["bring"].choices)
+            messages.success(self.request, _("Brought from your Lone Wolf base: %(missions)s.") % {
+                "missions": ", ".join(str(labels[key]).split(" — ")[0] for key in bring),
+            })
         return HttpResponseRedirect(self.get_success_url())
 
 

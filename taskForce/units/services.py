@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 
 from taskForce.tasks.models import Task, TaskType
 from taskForce.tasks.rooms import create_default_rooms
+from taskForce.tasks.transfer import bring_from_personal
 from taskForce.units.models import Membership, Unit
 
 SINGLETON_NAMES = {
@@ -17,7 +18,10 @@ GROUP_SINGLETONS = [TaskType.GROCERIES, TaskType.PANTRY, TaskType.CHORES]
 PERSONAL_SINGLETONS = GROUP_SINGLETONS + [TaskType.WORKOUT]
 
 
-def create_unit(*, name, commander, personal=False):
+def create_unit(*, name, commander, personal=False, bring=()):
+    if personal and bring:
+        raise ValueError("A personal base can't bring missions from itself.")
+
     with transaction.atomic():
         unit = Unit.objects.create(
             name=name,
@@ -36,6 +40,9 @@ def create_unit(*, name, commander, personal=False):
         ])
         chores = next(task for task in tasks if task.type == TaskType.CHORES)
         create_default_rooms(chores)
+
+        if bring:
+            bring_from_personal(commander, unit, bring)
     return unit
 
 

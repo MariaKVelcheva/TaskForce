@@ -114,8 +114,23 @@
         background: rgba(200,185,122,0.08);
     }
 
+    /* Recruit: same card as the two modes, alone and centred on the row below.
+       Its width is one column: half the grid minus half the gap. */
+    .choice-card.recruit {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: calc(50% - 0.625rem);
+    }
+
+    .choice-card.recruit .choice-tag {
+        color: var(--khaki-muted);
+        border-color: var(--khaki-dark);
+        background: rgba(200,185,122,0.08);
+    }
+
     @media (max-width: 520px) {
         .choice-grid { grid-template-columns: 1fr; max-width: 340px; }
+        .choice-card.recruit { width: auto; justify-self: stretch; }
     }
 </style>
 {% endblock %}
@@ -131,20 +146,28 @@
     <div class="choice-grid">
 
         <a href="{% url 'deploy' %}?mode=mission" class="choice-card primary">
-            <div class="choice-icon">🎖</div>
+            <div class="choice-icon" aria-hidden="true">🎖</div>
             <div class="choice-tag">Field mode</div>
             <div class="choice-label">Deploy</div>
             <p class="choice-desc">Enter your HQ. Move your operative, interact with sectors, manage missions on the ground.</p>
         </a>
 
         <a href="{% url 'debrief' %}?mode=report" class="choice-card secondary">
-            <div class="choice-icon">📋</div>
+            <div class="choice-icon" aria-hidden="true">📋</div>
             <div class="choice-tag">Report mode</div>
             <div class="choice-label">Debrief</div>
             <p class="choice-desc">Skip the theatrics. View and manage your tasks in a clean, no-frills list format.</p>
+        </a>
+
+        <a href="{% url 'recruit' %}" class="choice-card recruit">
+            <div class="choice-icon" aria-hidden="true">🪖</div>
+            <div class="choice-tag">Basic training</div>
+            <div class="choice-label">Recruit</div>
+            <p class="choice-desc">First visit? Nine short briefings show you around the base.</p>
         </a>
 
     </div>
 
 </div>
 {% endblock %}
+

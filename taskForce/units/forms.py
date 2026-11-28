@@ -1,6 +1,7 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from taskForce.tasks.transfer import transfer_options
 from taskForce.units.models import Unit, Membership
 
 
@@ -20,7 +21,20 @@ class BaseUnitForm(forms.ModelForm):
 
 
 class CreateUnitForm(BaseUnitForm):
-    pass
+    bring = forms.MultipleChoiceField(
+        label=_("Bring missions from your Lone Wolf base (optional)"),
+        help_text=_("They move to the new unit: your Lone Wolf base keeps its missions, but empty."),
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        options = transfer_options(user.personal_unit)
+        if options:
+            self.fields["bring"].choices = options
+        else:
+            del self.fields["bring"]
 
 
 class RenameUnitForm(BaseUnitForm):
