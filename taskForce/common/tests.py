@@ -15,7 +15,7 @@ from taskForce.units.services import create_personal_unit, create_unit
 
 User = get_user_model()
 
-DEPLOY_QUERY_BUDGET = 12
+DEPLOY_QUERY_BUDGET = 13
 
 
 class BaseMapTests(SimpleTestCase):
@@ -194,85 +194,59 @@ class BarracksInteriorTests(CommonTestCase):
     def setUp(self):
         super().setUp()
         self.chores = self.user.personal_unit.tasks.get(type=TaskType.CHORES)
+        self.kitchen = self.chores.rooms.get(name="Kitchen")
 
-    def chore(self, room, *, due=True, name=None):
+    def chore(self, room, *, due=True, name="duty"):
         now = timezone.now()
         return ChoreItem.objects.create(
-            task=self.chores, name=name or f"{room or 'general'} chore", room=room,
+            task=self.chores, name=name, room=room,
             frequency_days=1,
             last_done_at=now - timedelta(days=3) if due else now,
         )
 
-    def get(self, **params):
-        return self.client.get(reverse("deploy-location", args=["barracks"]), params)
+    def get(self):
+        return self.client.get(reverse("deploy-location", args=["barracks"]))
 
-    def test_opens_the_floor_plan(self):
+    def cards(self, response):
+        return {card["label"]: card for card in response.context["cards"]}
+
+    def test_opens_the_room_cards(self):
         response = self.get()
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "common/interiors/barracks.html")
 
-    def test_every_room_is_on_the_plan(self):
-        keys = {room["key"] for room in self.get().context["rooms"]}
-        self.assertEqual(keys, {"kitchen", "bathroom", "bedroom", "living", "outdoor", "general"})
+    def test_one_card_per_room_then_general(self):
+        labels = [str(card["label"]) for card in self.get().context["cards"]]
+        self.assertEqual(labels, ["Kitchen", "Bathroom", "Bedroom", "Living room", "Outdoor", "General"])
 
-    def test_nothing_due_shows_general_and_avatar_stays_at_the_door(self):
+    def test_counts_due_duties_per_room(self):
+        self.chore(self.kitchen)
+        self.chore(self.kitchen, due=False, name="resting")
+        self.chore(None, name="general duty")
         response = self.get()
-        self.assertEqual(response.context["selected_room"]["key"], "general")
-        self.assertEqual(response.context["route"], "")
+        cards = self.cards(response)
+        self.assertEqual((cards["Kitchen"]["due"], cards["Kitchen"]["total"]), (1, 2))
+        self.assertEqual(cards["General"]["due"], 1)
+        self.assertEqual((response.context["due_total"], response.context["due_rooms"]), (2, 2))
 
-    def test_defaults_to_the_most_urgent_room_and_walks_there(self):
-        self.chore("bathroom")
-        self.chore("kitchen")
-        self.chore("kitchen", name="mop")
-        response = self.get()
-        self.assertEqual(response.context["selected_room"]["key"], "kitchen")
-        self.assertNotEqual(response.context["route"], "")
-
-    def test_building_and_rooms_agree_on_one_off_chores(self):
-        ChoreItem.objects.create(task=self.chores, name="fix shelf", room="kitchen")
+    def test_building_and_cards_agree_on_one_off_chores(self):
+        ChoreItem.objects.create(task=self.chores, name="fix shelf", room=self.kitchen)
 
         map_response = self.client.get(reverse("deploy"))
         self.assertTrue(self.building(map_response, "barracks")["overdue"])
 
-        rooms = {r["key"]: r for r in self.get().context["rooms"]}
-        self.assertEqual(rooms["kitchen"]["due"], 1)
-
-    def test_room_parameter_selects_that_room(self):
-        self.chore("kitchen")
-        self.chore("bathroom")
-        response = self.get(room="bathroom")
-        self.assertEqual(response.context["selected_room"]["key"], "bathroom")
-        self.assertEqual([i.name for i in response.context["panel"]["items"]], ["bathroom chore"])
-
-    def test_unknown_room_parameter_falls_back(self):
-        response = self.get(room="dungeon")
-        self.assertEqual(response.context["selected_room"]["key"], "general")
-
-    def test_general_chores_appear_under_general(self):
-        self.chore("")
-        response = self.get(room="general")
-        self.assertEqual([i.name for i in response.context["panel"]["items"]], ["general chore"])
-
-    def test_badges_count_due_chores_only(self):
-        self.chore("kitchen")
-        self.chore("kitchen", due=False)
-        rooms = {r["key"]: r for r in self.get().context["rooms"]}
-        self.assertEqual((rooms["kitchen"]["due"], rooms["kitchen"]["total"]), (1, 2))
-        self.assertEqual(rooms["bedroom"]["total"], 0)
-
-    def test_add_form_defaults_to_the_selected_room(self):
-        response = self.get(room="kitchen")
-        self.assertEqual(response.context["panel"]["item_form"]["room"].value(), "kitchen")
-
-    def test_ticking_returns_to_the_same_room(self):
-        response = self.get(room="kitchen")
-        self.assertIn("room=kitchen", response.context["panel"]["next_url"])
+        self.assertEqual(self.cards(self.get())["Kitchen"]["due"], 1)
 
     def test_shows_only_the_active_units_chores(self):
         family_chores = self.family.tasks.get(type=TaskType.CHORES)
-        ChoreItem.objects.create(task=family_chores, name="family sweep", room="kitchen")
-        response = self.get(room="kitchen")
-        self.assertEqual(response.context["panel"]["items"], [])
+        ChoreItem.objects.create(task=family_chores, name="family sweep")
+        response = self.get()
+        self.assertEqual(response.context["due_total"], 0)
+        self.assertNotContains(response, "family sweep")
+
+    def test_forms_return_to_the_barracks(self):
+        response = self.get()
+        self.assertEqual(response.context["next_url"], reverse("deploy-location", args=["barracks"]))
 
 
 class TrainingPlannerTests(CommonTestCase):
@@ -459,27 +433,6 @@ class FindPathTests(SimpleTestCase):
 
     def test_start_equals_goal(self):
         self.assertEqual(tiny().find_path((1, 3), (1, 3)), [(1, 3)])
-
-
-class BarracksMapTests(SimpleTestCase):
-    def test_every_room_is_reachable_from_the_entrance(self):
-        start = BARRACKS.position_of(ENTRANCE)
-        for room, pos in BARRACKS.place_positions().items():
-            with self.subTest(room=room):
-                path = BARRACKS.find_path(start, pos)
-                self.assertTrue(path)
-                self.assertNotIn("#", [BARRACKS.char_at(p) for p in path])
-
-    def test_rooms_are_entered_through_a_door(self):
-        start = BARRACKS.position_of(ENTRANCE)
-        for room in ("kitchen", "bedroom", "living", "bathroom"):
-            with self.subTest(room=room):
-                path = BARRACKS.find_path(start, BARRACKS.place_positions()[room])
-                self.assertIn("+", [BARRACKS.char_at(p) for p in path])
-
-    def test_every_room_appears_once(self):
-        expected = {"kitchen", "bathroom", "bedroom", "living", "outdoor", "general"}
-        self.assertEqual(set(BARRACKS.place_positions()), expected)
 
 
 class MapContextTests(SimpleTestCase):

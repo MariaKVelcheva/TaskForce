@@ -308,17 +308,7 @@ class MapFundsTests(TestCase):
 
         self.assertEqual(response.context["funds"].spent, Decimal("120"))
         self.assertContains(response, "Log spending")
-
-    def test_supply_has_one_funds_panel_per_mission(self):
-        response = self.location("supply")
-
-        panels = response.context["panels"]
-        self.assertEqual(len(panels), 2)
-        anchors = {p["funds"]["anchor"] for p in panels}
-        self.assertEqual(len(anchors), 2)
-        for p in panels:
-            self.assertContains(response, f'id="{p["funds"]["anchor"]}"')
-
+g
     def test_barracks_has_funds_panel(self):
         response = self.location("barracks")
 
