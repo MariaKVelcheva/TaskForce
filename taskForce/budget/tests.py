@@ -308,7 +308,7 @@ class MapFundsTests(TestCase):
 
         self.assertEqual(response.context["funds"].spent, Decimal("120"))
         self.assertContains(response, "Log spending")
-g
+
     def test_barracks_has_funds_panel(self):
         response = self.location("barracks")
 

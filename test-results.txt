@@ -1,0 +1,7 @@
+﻿Creating test database for alias 'default'...
+System.Management.Automation.RemoteException
+Got an error creating the test database: database "test_task_db" already exists
+System.Management.Automation.RemoteException
+System.Management.Automation.RemoteException
+Destroying old test database for alias 'default'...
+System.Management.Automation.RemoteException
