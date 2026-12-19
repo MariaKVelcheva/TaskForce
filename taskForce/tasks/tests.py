@@ -1000,6 +1000,160 @@ class ShelvesViewTests(ShelvesTestCase):
         self.assertTrue(other_groceries.restocks_pantry)
 
 
+class GroceryDuplicateTests(ShelvesTestCase):
+    def waiting(self, name="milk"):
+        return GroceryItem.objects.filter(task=self.groceries, name__iexact=name, is_checked=False)
+
+    def test_running_low_links_the_hand_added_item_instead_of_adding_another(self):
+        milk = self.product("Milk", 1)
+        manual = self.buy("Milk")
+
+        milk.adjust(-1)
+
+        self.assertEqual(self.waiting().count(), 1)
+        manual.refresh_from_db()
+        self.assertEqual(manual.pantry_item, milk)
+
+    def test_buying_the_adopted_item_restocks_the_shelf(self):
+        milk = self.product("Milk", 1)
+        manual = self.buy("milk")
+        milk.adjust(-1)
+        manual.refresh_from_db()
+
+        manual.tick(self.user)
+
+        self.assertEqual(self.stock("milk"), 1)
+        self.assertEqual(self.waiting().count(), 0)
+
+    def test_adopted_item_keeps_the_amount_typed_by_hand(self):
+        milk = self.product("Milk", 1)
+        manual = self.buy("Milk", "4")
+
+        milk.adjust(-1)
+
+        manual.refresh_from_db()
+        self.assertEqual(manual.amount, 4)
+
+    def test_adopted_item_without_a_number_gets_the_restock_amount(self):
+        milk = PantryItem.objects.create(task=self.pantry, name="Milk", quantity=3, threshold=2)
+        manual = self.buy("Milk")
+
+        milk.adjust(-1)
+
+        manual.refresh_from_db()
+        self.assertEqual(manual.amount, milk.restock_amount)
+
+    def test_old_bought_line_hands_its_link_to_the_waiting_one(self):
+        milk = self.product("Milk", 0)
+        old = GroceryItem.objects.get(pantry_item=milk)
+        old.tick(self.user)
+        manual = self.buy("Milk")
+
+        milk.refresh_from_db()
+        milk.adjust(-1)
+
+        old.refresh_from_db()
+        manual.refresh_from_db()
+        self.assertTrue(old.is_checked)
+        self.assertIsNone(old.pantry_item)
+        self.assertEqual(manual.pantry_item, milk)
+        self.assertEqual(self.waiting().count(), 1)
+        self.assertEqual(self.points(self.user), 1)
+
+    def test_bought_hand_added_item_is_not_adopted(self):
+        self.groceries.restocks_pantry = False
+        self.groceries.save(update_fields=["restocks_pantry"])
+        milk = self.product("Milk", 1)
+        manual = self.buy("Milk")
+        manual.tick(self.user)
+
+        milk.adjust(-1)
+
+        manual.refresh_from_db()
+        self.assertIsNone(manual.pantry_item)
+        self.assertEqual(self.waiting().count(), 1)
+
+    def test_other_names_are_not_adopted(self):
+        milk = self.product("Milk", 1)
+        self.buy("Oat milk")
+
+        milk.adjust(-1)
+
+        self.assertEqual(GroceryItem.objects.filter(pantry_item=milk, name="Milk").count(), 1)
+
+
+class GroceryDuplicateFormTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def add(self, name):
+        return self.client.post(
+            reverse("add-item", args=[self.groceries.pk]),
+            {"name": name, "quantity": "", "frequency_days": ""},
+        )
+
+    def test_adding_a_name_already_waiting_shows_a_message(self):
+        self.buy("Milk")
+
+        response = self.add("mILK")
+
+        self.assertEqual(GroceryItem.objects.filter(task=self.groceries).count(), 1)
+        messages = [str(m) for m in get_messages(response.wsgi_request)]
+        self.assertIn("Milk is already on the list.", messages)
+
+    def test_a_product_put_on_the_list_by_the_pantry_counts(self):
+        self.product("Milk", 0)
+
+        self.add("Milk")
+
+        self.assertEqual(GroceryItem.objects.filter(task=self.groceries).count(), 1)
+
+    def test_a_bought_item_does_not_block_buying_again(self):
+        self.buy("Milk").tick(self.user)
+
+        self.add("Milk")
+
+        self.assertEqual(GroceryItem.objects.filter(task=self.groceries, is_checked=False).count(), 1)
+
+    def test_a_resting_recurring_item_does_not_block(self):
+        GroceryItem.objects.create(
+            task=self.groceries, name="Coffee", frequency_days=7, last_done_at=timezone.now(),
+        )
+
+        self.add("Coffee")
+
+        self.assertEqual(GroceryItem.objects.filter(task=self.groceries, name="Coffee").count(), 2)
+
+    def test_fetch_response_flags_a_refusal(self):
+        self.buy("Milk")
+
+        response = self.client.post(
+            reverse("add-item", args=[self.groceries.pk]),
+            {"name": "Milk", "quantity": "", "frequency_days": ""},
+            headers={"x-requested-with": "fetch"},
+        )
+
+        self.assertEqual(response["X-Has-Messages"], "1")
+
+    def test_fetch_response_without_a_message_is_not_flagged(self):
+        response = self.client.post(
+            reverse("add-item", args=[self.groceries.pk]),
+            {"name": "Milk", "quantity": "", "frequency_days": ""},
+            headers={"x-requested-with": "fetch"},
+        )
+
+        self.assertNotIn("X-Has-Messages", response)
+
+    def test_the_same_name_on_another_units_list_does_not_block(self):
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+        GroceryItem.objects.create(task=other_list, name="Milk")
+
+        self.add("Milk")
+
+        self.assertTrue(GroceryItem.objects.filter(task=self.groceries, name="Milk").exists())
+
+
 class WorkoutFormTests(TaskTestCase):
     def setUp(self):
         self.client.force_login(self.user)

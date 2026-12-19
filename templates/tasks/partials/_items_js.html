@@ -66,13 +66,17 @@
         });
         if (!response.ok) { form.submit(); return; }
 
-        if (block.dataset.refresh === "page" || document.querySelectorAll(".items-block").length > 1) {
-            await refreshAllBlocks();
-        } else {
+        // A refused add leaves a message for the user; only the full page carries it.
+        const hasMessages = response.headers.get("X-Has-Messages") === "1";
+        const wholePage = block.dataset.refresh === "page"
+            || document.querySelectorAll(".items-block").length > 1;
+
+        if (!wholePage) {
             const holder = document.createElement("div");
             holder.innerHTML = await response.text();
             replaceBlock(block, holder.querySelector(".items-block"));
         }
+        if (wholePage || hasMessages) await refreshAllBlocks();
 
         if (wasAdd) {
             const fresh = (key && document.querySelector(`[data-block="${key}"]`))
@@ -100,3 +104,4 @@
     });
 })();
 </script>
+

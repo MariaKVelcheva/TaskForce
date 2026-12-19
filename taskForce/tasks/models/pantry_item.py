@@ -49,21 +49,42 @@ class PantryItem(TaskItem):
     def put_on_list(self):
         from taskForce.tasks.models import GroceryItem, TaskType
 
-        linked = GroceryItem.objects.filter(pantry_item=self).first()
-        if linked is None:
+        with transaction.atomic():
+            linked = GroceryItem.objects.filter(pantry_item=self).first()
+            if linked is not None and not linked.is_checked:
+                return
+
             grocery_list = self.task.unit.tasks.get(type=TaskType.GROCERIES)
-            GroceryItem.objects.create(
-                task=grocery_list,
-                name=self.name,
-                pantry_item=self,
-                amount=self.restock_amount,
+            waiting = (
+                GroceryItem.objects
+                .filter(
+                    task=grocery_list,
+                    name__iexact=self.name.strip(),
+                    pantry_item__isnull=True,
+                    is_checked=False,
+                    frequency_days__isnull=True,
+                )
+                .order_by("pk")
+                .first()
             )
-        elif linked.is_checked:
-            GroceryItem.objects.filter(pk=linked.pk).update(
-                is_checked=False,
-                checked_by=None,
-                amount=self.restock_amount,
-            )
+            if waiting is not None:
+                if linked is not None:
+                    GroceryItem.objects.filter(pk=linked.pk).update(pantry_item=None)
+                amount = waiting.amount_from_quantity if waiting.quantity.strip() else self.restock_amount
+                GroceryItem.objects.filter(pk=waiting.pk).update(pantry_item=self, amount=amount)
+            elif linked is not None:
+                GroceryItem.objects.filter(pk=linked.pk).update(
+                    is_checked=False,
+                    checked_by=None,
+                    amount=self.restock_amount,
+                )
+            else:
+                GroceryItem.objects.create(
+                    task=grocery_list,
+                    name=self.name,
+                    pantry_item=self,
+                    amount=self.restock_amount,
+                )
 
     class Meta(TaskItem.Meta):
         constraints = [
@@ -73,5 +94,4 @@ class PantryItem(TaskItem):
                 name="pantryitem_unique_name_per_task",
             ),
         ]
-
 

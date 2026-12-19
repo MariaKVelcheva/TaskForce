@@ -164,6 +164,23 @@ class LocationQuickAddForm(forms.ModelForm):
 
 
 class GroceryItemForm(forms.ModelForm):
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        existing = (
+            GroceryItem.objects
+            .pending()
+            .filter(task_id=self.instance.task_id, name__iexact=name)
+            .exclude(pk=self.instance.pk)
+            .first()
+        )
+        if existing:
+            raise forms.ValidationError(
+                _("%(name)s is already on the list."),
+                params={"name": existing.name},
+                code="duplicate",
+            )
+        return name
+
     class Meta:
         model = GroceryItem
         fields = ("name", "quantity", "frequency_days")

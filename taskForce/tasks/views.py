@@ -36,7 +36,10 @@ def _item_response(request, task):
     if request.headers.get("x-requested-with") == "fetch":
         context = get_item_context(task)
         context["next_url"] = get_next(request)
-        return render(request, context["item_partial"], context)
+        response = render(request, context["item_partial"], context)
+        if messages.get_messages(request):
+            response["X-Has-Messages"] = "1"
+        return response
     return redirect(with_next(reverse("details-task", args=[task.pk]), get_next(request)))
 
 
