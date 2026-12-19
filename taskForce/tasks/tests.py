@@ -1154,6 +1154,63 @@ class GroceryDuplicateFormTests(ShelvesTestCase):
         self.assertTrue(GroceryItem.objects.filter(task=self.groceries, name="Milk").exists())
 
 
+class RecurringShelfOverlapTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def add_grocery(self, name, every=""):
+        return self.client.post(
+            reverse("add-item", args=[self.groceries.pk]),
+            {"name": name, "quantity": "", "frequency_days": every},
+        )
+
+    def add_product(self, name):
+        return self.client.post(
+            reverse("add-item", args=[self.pantry.pk]),
+            {"name": name, "quantity": "3", "threshold": ""},
+        )
+
+    def notes(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request) if m.level_tag == "info"]
+
+    def test_recurring_item_named_like_a_shelf_product_gets_a_note(self):
+        self.product("Milk", 3)
+
+        response = self.add_grocery("milk", every="7")
+
+        self.assertTrue(GroceryItem.objects.filter(task=self.groceries, name="milk").exists())
+        notes = self.notes(response)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Milk is also on the shelves. Buying it every 7 days won't restock", notes[0])
+
+    def test_shelf_product_named_like_a_recurring_item_gets_a_note(self):
+        GroceryItem.objects.create(task=self.groceries, name="Milk", frequency_days=7)
+
+        response = self.add_product("MILK")
+
+        self.assertEqual(self.stock("milk"), 3)
+        notes = self.notes(response)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Milk is also bought every 7 days", notes[0])
+
+    def test_one_off_item_gets_no_note(self):
+        self.product("Milk", 3)
+
+        self.assertEqual(self.notes(self.add_grocery("Milk")), [])
+
+    def test_different_names_get_no_note(self):
+        self.product("Milk", 3)
+
+        self.assertEqual(self.notes(self.add_grocery("Oat milk", every="7")), [])
+
+    def test_another_units_shelves_get_no_note(self):
+        other_pantry = self.other_unit().tasks.get(type=TaskType.PANTRY)
+        PantryItem.objects.create(task=other_pantry, name="Milk", quantity=3, threshold=0)
+
+        self.assertEqual(self.notes(self.add_grocery("Milk", every="7")), [])
+
+
 class WorkoutFormTests(TaskTestCase):
     def setUp(self):
         self.client.force_login(self.user)

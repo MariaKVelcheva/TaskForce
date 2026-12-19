@@ -42,6 +42,18 @@ class GroceryItem(RecurringItem, CheckableItem, TaskItem):
             return min(max(int(text), 1), self.MAX_AMOUNT)
         return 1
 
+    def shelf_twin(self):
+        """The shelf product with this recurring item's name, which it doesn't restock."""
+        from taskForce.tasks.models import PantryItem, TaskType
+
+        if not self.is_recurring:
+            return None
+        return PantryItem.objects.filter(
+            task__unit_id=self.task.unit_id,
+            task__type=TaskType.PANTRY,
+            name__iexact=self.name.strip(),
+        ).first()
+
     def shelve(self):
         from taskForce.tasks.models import PantryItem, TaskType
 

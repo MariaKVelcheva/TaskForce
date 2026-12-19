@@ -43,6 +43,26 @@ def _item_response(request, task):
     return redirect(with_next(reverse("details-task", args=[task.pk]), get_next(request)))
 
 
+def _overlap_note(item):
+    if isinstance(item, GroceryItem):
+        twin = item.shelf_twin()
+        if twin:
+            return _(
+                "%(name)s is also on the shelves. Buying it every %(days)s days won't restock them, "
+                "and the shelves put %(name)s on the list themselves when it runs out. "
+                "You may want to keep only one of the two."
+            ) % {"name": twin.name, "days": item.frequency_days}
+    if isinstance(item, PantryItem):
+        twin = item.recurring_twin()
+        if twin:
+            return _(
+                "%(name)s is also bought every %(days)s days on the shopping list. That won't restock "
+                "the shelves, and the shelves put %(name)s on the list themselves when it runs out. "
+                "You may want to keep only one of the two."
+            ) % {"name": twin.name, "days": twin.frequency_days}
+    return None
+
+
 def _back_to_task(request, task):
     return redirect(get_next(request) or reverse("details-task", args=[task.pk]))
 
@@ -238,6 +258,9 @@ def add_item(request, task_pk):
             item.exercise = find_or_create_exercise(request.user, item.name)
             item.name = item.exercise.name
         item.save()
+        note = _overlap_note(item)
+        if note:
+            messages.info(request, note)
     else:
         for errors in form.errors.values():
             messages.error(request, errors[0])

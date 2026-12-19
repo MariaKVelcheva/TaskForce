@@ -46,6 +46,17 @@ class PantryItem(TaskItem):
                 item.put_on_list()
         return item
 
+    def recurring_twin(self):
+        """A recurring grocery item with this product's name: buying it doesn't restock the shelf."""
+        from taskForce.tasks.models import GroceryItem, TaskType
+
+        return GroceryItem.objects.filter(
+            task__unit_id=self.task.unit_id,
+            task__type=TaskType.GROCERIES,
+            name__iexact=self.name.strip(),
+            frequency_days__isnull=False,
+        ).first()
+
     def put_on_list(self):
         from taskForce.tasks.models import GroceryItem, TaskType
 
