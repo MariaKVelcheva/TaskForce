@@ -174,7 +174,7 @@ A few decisions that are easy to miss from the code alone.
 ## Running it locally
 
 ```powershell
-git clone https://github.com/<your-username>/TaskForce.git
+git clone https://github.com/MariaKVelcheva/TaskForce.git
 cd TaskForce
 
 python -m venv .venv
@@ -183,7 +183,16 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Create a PostgreSQL database and set the environment variables your `settings.py` expects, then:
+Create a PostgreSQL database. Then copy `.env.example` to `.env`, generate a secret key, and put it and your database password in `.env`:
+
+```powershell
+Copy-Item .env.example .env
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+```
+
+Keep the single quotes around the key in `.env`: generated keys can contain `#`, which would otherwise start a comment. Keep `DJANGO_DEBUG=True` for local development.
+
+Then set up the database and start the server:
 
 ```powershell
 python manage.py migrate
