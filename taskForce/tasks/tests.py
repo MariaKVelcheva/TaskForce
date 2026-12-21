@@ -4,13 +4,14 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction, connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from taskForce.tasks.forms import CreateTaskForm, LocationQuickAddForm, UpdateTaskForm, ChoreItemForm
-from taskForce.tasks.items import item_progress
+from taskForce.tasks.items import item_progress, get_item_context
 from taskForce.tasks.locations import (
     LOCATIONS, location_previews, location_summary, missions_at, next_objective,
 )
@@ -1209,6 +1210,67 @@ class RecurringShelfOverlapTests(ShelvesTestCase):
         PantryItem.objects.create(task=other_pantry, name="Milk", quantity=3, threshold=0)
 
         self.assertEqual(self.notes(self.add_grocery("Milk", every="7")), [])
+
+
+class PantryOutOfStockTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def supply(self):
+        return self.client.get(reverse("deploy-location", args=["supply"]))
+
+    def test_products_at_zero_are_split_from_the_shelves(self):
+        self.product("Milk", 2)
+        self.product("Eggs", 0)
+
+        context = get_item_context(self.pantry)
+
+        self.assertEqual([item.name for item in context["in_stock"]], ["Milk"])
+        self.assertEqual([item.name for item in context["out_of_stock"]], ["Eggs"])
+        self.assertEqual(context["items_total"], 2)
+
+    def test_out_of_stock_section_is_folded_with_its_count(self):
+        self.product("Milk", 2)
+        self.product("Eggs", 0)
+        self.product("Rice", 0)
+
+        response = self.supply()
+
+        self.assertContains(response, '<details class="items-out">', html=False)
+        self.assertContains(response, "Out of stock (2)")
+
+    def test_mission_page_shows_the_section_too(self):
+        self.product("Eggs", 0)
+
+        response = self.client.get(reverse("details-task", args=[self.pantry.pk]))
+
+        self.assertContains(response, "Out of stock (1)")
+
+    def test_no_section_when_everything_is_in_stock(self):
+        self.product("Milk", 2)
+
+        self.assertNotContains(self.supply(), "Out of stock")
+
+    def test_empty_shelf_says_so_when_everything_ran_out(self):
+        self.product("Milk", 0)
+
+        response = self.supply()
+
+        self.assertContains(response, "Nothing in stock")
+        self.assertContains(response, "Out of stock (1)")
+
+    def test_more_products_do_not_mean_more_queries(self):
+        self.product("Milk", 0)
+        with CaptureQueriesContext(connection) as one:
+            self.supply()
+
+        for index in range(10):
+            self.product(f"Product {index}", index % 2)
+        with CaptureQueriesContext(connection) as eleven:
+            self.supply()
+
+        self.assertEqual(len(one), len(eleven), "each product row should not query its grocery line")
 
 
 class WorkoutFormTests(TaskTestCase):

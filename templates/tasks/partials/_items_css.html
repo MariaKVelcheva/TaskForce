@@ -144,10 +144,12 @@
     }
 
     .item-delete:hover { color: var(--rust-light); }
-    .items-resting { margin-top: 0.9rem; }
+    .items-resting,
+    .items-out { margin-top: 0.9rem; }
     .items-resting:not(:has(li)) { display: none; }
 
-    .items-resting summary {
+    .items-resting summary,
+    .items-out summary {
         cursor: pointer;
         font-family: 'Share Tech Mono', monospace;
         font-size: 0.65rem;
@@ -157,7 +159,8 @@
         padding: 0.3rem 0;
     }
 
-    .items-resting summary:hover { color: var(--khaki); }
+    .items-resting summary:hover,
+    .items-out summary:hover { color: var(--khaki); }
 
     .item-need-now {
         background: none;

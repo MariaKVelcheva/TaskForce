@@ -50,8 +50,8 @@
         border-top: none;
         padding: 1rem 0 1.1rem;
     }
-    
-        .interior-panel .items-block > .item-list {
+
+    .interior-panel .items-block > .item-list {
         max-height: min(22rem, 55vh);
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -59,9 +59,12 @@
         padding-right: 0.4rem;
     }
 
+    /* Same right edge as the scrolling list above, which keeps room for its scrollbar. */
+    .interior-panel .items-out > .item-list { padding-right: 0.4rem; }
+
     @media (max-width: 720px) {
         .interior-panels { grid-template-columns: 1fr; }
-                .interior-panel .items-block > .item-list { max-height: none; overflow: visible; }
+        .interior-panel .items-block > .item-list { max-height: none; overflow: visible; }
     }
 </style>
 {% endblock %}
@@ -76,7 +79,7 @@
 <div class="interior-panels">
     {% for panel in panels %}
     <section class="interior-panel">
-        {% include panel.item_partial with task=panel.task items=panel.items item_form=panel.item_form items_done=panel.items_done items_total=panel.items_total next_url=panel.next_url %}
+        {% include panel.item_partial with task=panel.task items=panel.items item_form=panel.item_form items_done=panel.items_done items_total=panel.items_total in_stock=panel.in_stock out_of_stock=panel.out_of_stock next_url=panel.next_url %}
         {% if panel.funds %}
             {% include "budget/partials/_funds_panel.html" with panel=panel.funds %}
         {% endif %}

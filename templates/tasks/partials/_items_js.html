@@ -7,7 +7,7 @@
         return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
     }
 
-    function applySearch(input) {
+        function applySearch(input) {
         const block = input.closest(".items-block");
         const query = normalise(input.value);
         let shown = 0;
@@ -18,8 +18,13 @@
         });
         const empty = block.querySelector("[data-search-empty]");
         if (empty) empty.hidden = shown > 0;
+        // A match in a folded section (out of stock) would be invisible: unfold it.
+        if (query !== "") {
+            block.querySelectorAll("details").forEach((details) => {
+                if (details.querySelector(".item-row:not([hidden])")) details.open = true;
+            });
+        }
     }
-
     // Swap a block for its fresh version, keeping the search text, the scroll
     // position and which <details> were open (an "+ Add" form stays unfolded).
     function replaceBlock(current, fresh) {

@@ -3,53 +3,35 @@
         <span class="items-title">// Shelves</span>
         <span class="items-progress">{{ items_total }} product{{ items_total|pluralize }}</span>
     </div>
-{% if items %}
-<div class="items-search">
-    <label for="id_pantry_search_{{ task.pk }}" class="visually-hidden">Search the shelves</label>
-    <input type="search" id="id_pantry_search_{{ task.pk }}" class="items-search-input"
-           placeholder="Search shelves..." autocomplete="off" data-search-list>
-</div>
-{% endif %}
 
     {% if items %}
+    <div class="items-search">
+        <label for="id_pantry_search_{{ task.pk }}" class="visually-hidden">Search the shelves</label>
+        <input type="search" id="id_pantry_search_{{ task.pk }}" class="items-search-input"
+               placeholder="Search shelves..." autocomplete="off" data-search-list>
+    </div>
+
+    {% if in_stock %}
     <ul class="item-list">
-        {% for item in items %}
-        {% with on_list=item.grocery_item %}
-        <li class="item-row{% if item.is_low %} low{% endif %}">
-            <span class="item-name">{{ item.name }}</span>
-
-            {% if on_list and not on_list.is_done %}
-            <span class="item-tag">on list</span>
-            {% else %}
-            <form method="post" action="{% url 'mark-low' task.pk item.pk %}" class="item-inline-form">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                <button type="submit" class="item-need-now" title="Put {{ item.name }} on the shopping list">Add to shopping list</button>
-            </form>
-            {% endif %}
-
-            <form method="post" action="{% url 'adjust-stock' task.pk item.pk %}" class="item-stepper">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                <button type="submit" name="delta" value="-1" class="item-stock-btn"
-                        aria-label="One less {{ item.name }}"{% if item.quantity == 0 %} disabled{% endif %}>&minus;</button>
-                <span class="item-stock"
-                      {% if item.threshold is not None %}title="Low at {{ item.threshold }}"{% endif %}
-                      aria-label="{{ item.quantity }} in stock">{{ item.quantity }}</span>
-                <button type="submit" name="delta" value="1" class="item-stock-btn"
-                        aria-label="One more {{ item.name }}">+</button>
-            </form>
-
-            <form method="post" action="{% url 'delete-item' task.pk item.pk %}" class="item-delete-form">
-                {% csrf_token %}
-                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
-                <button type="submit" class="item-delete" title="Remove">&times;</button>
-            </form>
-        </li>
-        {% endwith %}
+        {% for item in in_stock %}
+        {% include "tasks/partials/_pantry_row.html" %}
         {% endfor %}
     </ul>
-        <p class="items-empty" data-search-empty hidden>No match on the shelves</p>
+    {% else %}
+    <div class="items-empty">Nothing in stock</div>
+    {% endif %}
+    <p class="items-empty" data-search-empty hidden>No match on the shelves</p>
+
+    {% if out_of_stock %}
+    <details class="items-out">
+        <summary>Out of stock ({{ out_of_stock|length }})</summary>
+        <ul class="item-list">
+            {% for item in out_of_stock %}
+            {% include "tasks/partials/_pantry_row.html" %}
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
     {% else %}
     <div class="items-empty">Shelves empty</div>
     {% endif %}
@@ -68,3 +50,4 @@
     </form>
 </div>
 
+s

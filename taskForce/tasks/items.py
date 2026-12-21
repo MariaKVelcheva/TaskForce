@@ -42,10 +42,12 @@ def get_item_context(task):
     queryset = item_model.objects.filter(task=task)
     if task.type == TaskType.CHORES:
         queryset = queryset.select_related("room")
+    elif task.type == TaskType.PANTRY:
+        queryset = queryset.select_related("grocery_item")
     items = list(queryset)
     checkable = issubclass(item_model, CheckableItem)
 
-    return {
+    context = {
         "items": items,
         "item_form": ITEM_FORMS[task.type](instance=item_model(task=task)),
         "items_done": sum(1 for item in items if item.is_done) if checkable else None,
@@ -53,6 +55,10 @@ def get_item_context(task):
         "item_partial": ITEM_PARTIALS[task.type],
         "task": task,
     }
+    if task.type == TaskType.PANTRY:
+        context["in_stock"] = [item for item in items if item.quantity > 0]
+        context["out_of_stock"] = [item for item in items if item.quantity == 0]
+    return context
 
 
 def _count_items(queryset):
