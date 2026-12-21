@@ -33,7 +33,7 @@ The map is designed to answer one question without reading anything: **where sho
 ### Inside the buildings
 
 - **HQ** and the **rec room** show a noticeboard of missions grouped by urgency — action required, today, next 48 hours, later, no deadline — with a quick-add form.
-- The **supply depot** opens onto two panels side by side: the **shelves**, with a search box and their own scrolling, and the **shopping list**, with its funds.
+- The **supply depot** opens onto two panels side by side: the **shelves**, with a search box, their own scrolling and a folded "out of stock" section, and the **shopping list**, with its funds.
 - The **barracks** shows one card per room — Kitchen, Bathroom, Bedroom and the rest — each with its duties. Rooms with something due are edged in rust; empty rooms step back. Rooms can be renamed, added ("Dad's office") and deleted.
 - The **training ground** opens onto a Monday-to-Sunday planner: today highlighted, rest days marked, drills added to a day from an exercise library with optional reps and minutes, and an "unplanned" tray for drills without a day.
 
@@ -67,6 +67,8 @@ Items are where the work happens:
 - **Pantry products** are counted, not checked, with −/+ buttons, and each name appears once per pantry (ignoring case). A product that runs out — or drops to an optional "low at" level — **adds itself to the shopping list**, with the amount needed to restock.
 
 **The shopping list and the shelves keep each other up to date.** Buying a product from the list puts it on the shelves: the amount is added to an existing product with the same name, or the product is created already stocked ("6" in the quantity adds six; "2 kg" adds one). Unticking takes the stock back. A checkbox under the list turns this off for households that only use the list.
+
+Each thing to buy is on the list once. A name already waiting to be bought is refused, ignoring case, and when a product runs out after someone has already typed it on the list by hand, that line is linked to the shelves instead of being added a second time. A product bought on a schedule ("milk every 7 days") and tracked on the shelves gets a note when it is added: the two don't restock each other.
 
 ## Units
 
@@ -125,7 +127,7 @@ A few decisions that are easy to miss from the code alone.
 
 **The pantry reacts to a change, not to a state.** A product goes on the shopping list when its stock *crosses* into low, not whenever it *is* low — so deleting it from the list sticks until the stock goes back up and drops again. Stock changes lock the row, so two people tapping − at once trigger the crossing exactly once. When a product runs low again, its old list line is put back rather than duplicated, and whoever bought it last time keeps their point.
 
-**One path for stock coming in.** A bought grocery item restocks the shelves through its link to a pantry product. An item typed by hand is linked on the way — to the product with the same name, or to a new one created already stocked, so it doesn't arrive "low" and put itself straight back on the list. Unticking reverses the link's amount. Adding a product that already exists is refused rather than merged: declaring "milk" again is not the same as buying more.
+**One path for stock coming in.** A bought grocery item restocks the shelves through its link to a pantry product. An item typed by hand is linked on the way — to the product with the same name, or to a new one created already stocked, so it doesn't arrive "low" and put itself straight back on the list. Unticking reverses the link's amount. A product that runs out looks for a line typed by hand before creating its own, so the two paths meet on one line. Adding a product that already exists is refused rather than merged: declaring "milk" again is not the same as buying more.
 
 **Rooms are rows, General is not.** Rooms belong to a chore rota, so a family can have "Stacey's bedroom" and another "Bedroom 2". A duty with no room is in General, which therefore always exists and can't be deleted; deleting a room moves its duties there (`SET_NULL`) instead of deleting them. The barracks page builds every card in two queries, whatever the number of rooms, and a test pins it.
 
