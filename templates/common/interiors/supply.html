@@ -79,7 +79,7 @@
 <div class="interior-panels">
     {% for panel in panels %}
     <section class="interior-panel">
-        {% include panel.item_partial with task=panel.task items=panel.items item_form=panel.item_form items_done=panel.items_done items_total=panel.items_total in_stock=panel.in_stock out_of_stock=panel.out_of_stock next_url=panel.next_url %}
+                {% include panel.item_partial with task=panel.task items=panel.items item_form=panel.item_form items_done=panel.items_done items_total=panel.items_total in_stock=panel.in_stock out_of_stock=panel.out_of_stock stores=panel.stores store_groups=panel.store_groups store_colours=panel.store_colours next_colour=panel.next_colour next_url=panel.next_url %}
         {% if panel.funds %}
             {% include "budget/partials/_funds_panel.html" with panel=panel.funds %}
         {% endif %}

@@ -1,6 +1,6 @@
 from django.urls import path, include
 
-from taskForce.tasks import views, room_views
+from taskForce.tasks import views, room_views, store_views
 
 urlpatterns = [
     path("add/", views.CreateTaskView.as_view(), name="add-task"),
@@ -33,5 +33,8 @@ urlpatterns = [
     path("<int:task_pk>/rooms/add/", room_views.add_room, name="add-room"),
     path("<int:task_pk>/rooms/<int:room_pk>/rename/", room_views.rename_room, name="rename-room"),
     path("<int:task_pk>/rooms/<int:room_pk>/delete/", room_views.delete_room, name="delete-room"),
+    path("<int:task_pk>/stores/add/", store_views.add_store, name="add-store"),
+    path("<int:task_pk>/stores/<int:store_pk>/edit/", store_views.edit_store, name="edit-store"),
+    path("<int:task_pk>/stores/<int:store_pk>/delete/", store_views.delete_store, name="delete-store"),
 ]
 

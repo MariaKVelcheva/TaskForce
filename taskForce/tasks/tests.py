@@ -1,3 +1,5 @@
+import re
+
 from datetime import datetime, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -16,9 +18,10 @@ from taskForce.tasks.locations import (
     LOCATIONS, location_previews, location_summary, missions_at, next_objective,
 )
 from taskForce.tasks.models import (
-    ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Exercise, Room,
+    ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Exercise, Room, Store,
 )
 from taskForce.tasks.rooms import room_cards, GENERAL
+from taskForce.tasks.stores import store_groups
 from taskForce.tasks.urgency import bucket_for, group_by_urgency, urgency_key, with_urgency
 from taskForce.units.models import Membership
 from taskForce.units.services import create_personal_unit, create_unit
@@ -1271,6 +1274,278 @@ class PantryOutOfStockTests(ShelvesTestCase):
             self.supply()
 
         self.assertEqual(len(one), len(eleven), "each product row should not query its grocery line")
+
+
+class StoreModelTests(ShelvesTestCase):
+    def test_new_stores_go_to_the_end(self):
+        first = Store.objects.create(task=self.groceries, name="Carrefour")
+        second = Store.objects.create(task=self.groceries, name="Lidl")
+
+        self.assertEqual((first.position, second.position), (0, 1))
+        self.assertEqual(list(self.groceries.stores.all()), [first, second])
+
+    def test_names_are_unique_per_list_ignoring_case(self):
+        Store.objects.create(task=self.groceries, name="Lidl")
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Store.objects.create(task=self.groceries, name="LIDL")
+
+    def test_next_colour_skips_the_colours_in_use(self):
+        Store.objects.create(task=self.groceries, name="Carrefour", colour=Store.Colour.BLUE)
+
+        self.assertEqual(Store.next_colour(self.groceries.stores.all()), Store.Colour.TEAL)
+
+    def test_deleting_a_store_keeps_its_items(self):
+        lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        cheese = GroceryItem.objects.create(task=self.groceries, name="Cheese", store=lidl)
+
+        lidl.delete()
+
+        cheese.refresh_from_db()
+        self.assertIsNone(cheese.store)
+
+
+class StoreGroupsTests(ShelvesTestCase):
+    def names(self, groups):
+        return [(group["store"].name if group["store"] else None, [item.name for item in group["items"]])
+                for group in groups]
+
+    def test_without_stores_there_is_one_unnamed_group(self):
+        self.buy("Milk")
+
+        groups = store_groups(list(GroceryItem.objects.filter(task=self.groceries)), [])
+
+        self.assertEqual(self.names(groups), [(None, ["Milk"])])
+
+    def test_groups_follow_the_stores_order_then_anywhere(self):
+        carrefour = Store.objects.create(task=self.groceries, name="Carrefour")
+        lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        GroceryItem.objects.create(task=self.groceries, name="Cheese", store=lidl)
+        GroceryItem.objects.create(task=self.groceries, name="Coffee", store=carrefour)
+        self.buy("Milk")
+
+        groups = store_groups(list(GroceryItem.objects.filter(task=self.groceries)), [carrefour, lidl])
+
+        self.assertEqual(self.names(groups), [("Carrefour", ["Coffee"]), ("Lidl", ["Cheese"]), (None, ["Milk"])])
+
+    def test_stores_with_nothing_to_buy_get_no_group(self):
+        carrefour = Store.objects.create(task=self.groceries, name="Carrefour")
+        self.buy("Milk")
+
+        groups = store_groups(list(GroceryItem.objects.filter(task=self.groceries)), [carrefour])
+
+        self.assertEqual(self.names(groups), [(None, ["Milk"])])
+
+    def test_resting_recurring_items_stay_in_their_own_section(self):
+        lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        GroceryItem.objects.create(
+            task=self.groceries, name="Coffee", store=lidl, frequency_days=7, last_done_at=timezone.now(),
+        )
+
+        groups = store_groups(list(GroceryItem.objects.filter(task=self.groceries)), [lidl])
+
+        self.assertEqual(groups, [])
+
+
+class StoreFormTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        self.lidl = Store.objects.create(task=self.groceries, name="Lidl")
+
+    def add(self, name, store=""):
+        return self.client.post(
+            reverse("add-item", args=[self.groceries.pk]),
+            {"name": name, "quantity": "", "frequency_days": "", "store": store},
+        )
+
+    def test_an_item_can_be_added_to_a_store(self):
+        self.add("Cheese", store=self.lidl.pk)
+
+        self.assertEqual(GroceryItem.objects.get(name="Cheese").store, self.lidl)
+
+    def test_no_store_means_anywhere(self):
+        self.add("Milk")
+
+        self.assertIsNone(GroceryItem.objects.get(name="Milk").store)
+
+    def test_another_lists_store_is_refused(self):
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+        foreign = Store.objects.create(task=other_list, name="Their shop")
+
+        self.add("Milk", store=foreign.pk)
+
+        self.assertFalse(GroceryItem.objects.filter(name="Milk").exists())
+
+
+class StoreViewTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def messages_of(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request)]
+
+    def add(self, name, colour="blue", groceries=None):
+        return self.client.post(
+            reverse("add-store", args=[(groceries or self.groceries).pk]), {"name": name, "colour": colour},
+        )
+
+    def test_add_a_store(self):
+        response = self.add("Carrefour", colour="green")
+
+        self.assertRedirects(response, reverse("deploy-location", args=["supply"]))
+        store = self.groceries.stores.get()
+        self.assertEqual((store.name, store.colour), ("Carrefour", "green"))
+
+    def test_a_duplicate_store_shows_a_message(self):
+        self.add("Lidl")
+
+        response = self.add("LIDL")
+
+        self.assertEqual(self.groceries.stores.count(), 1)
+        self.assertIn("There is already a store called LIDL.", self.messages_of(response))
+
+    def test_edit_name_and_colour(self):
+        store = Store.objects.create(task=self.groceries, name="Lidl")
+
+        self.client.post(
+            reverse("edit-store", args=[self.groceries.pk, store.pk]), {"name": "Lidl Asnières", "colour": "red"},
+        )
+
+        store.refresh_from_db()
+        self.assertEqual((store.name, store.colour), ("Lidl Asnières", "red"))
+
+    def test_keeping_the_same_name_is_not_a_duplicate(self):
+        store = Store.objects.create(task=self.groceries, name="Lidl")
+
+        response = self.client.post(
+            reverse("edit-store", args=[self.groceries.pk, store.pk]), {"name": "Lidl", "colour": "pink"},
+        )
+
+        store.refresh_from_db()
+        self.assertEqual(store.colour, "pink")
+        self.assertEqual(self.messages_of(response), [])
+
+    def test_delete_keeps_the_items_and_says_so(self):
+        store = Store.objects.create(task=self.groceries, name="Lidl")
+        cheese = GroceryItem.objects.create(task=self.groceries, name="Cheese", store=store)
+
+        response = self.client.post(reverse("delete-store", args=[self.groceries.pk, store.pk]))
+
+        self.assertFalse(Store.objects.filter(pk=store.pk).exists())
+        cheese.refresh_from_db()
+        self.assertIsNone(cheese.store)
+        self.assertIn("Lidl removed. Its items can now be bought anywhere.", self.messages_of(response))
+
+    def test_returns_to_the_page_it_came_from(self):
+        details = reverse("details-task", args=[self.groceries.pk])
+
+        response = self.client.post(
+            reverse("add-store", args=[self.groceries.pk]), {"name": "Lidl", "colour": "blue", "next": details},
+        )
+
+        self.assertRedirects(response, details)
+
+    def test_another_units_list_is_not_found(self):
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+
+        self.assertEqual(self.add("Lidl", groceries=other_list).status_code, 404)
+        self.assertFalse(other_list.stores.exists())
+
+    def test_a_store_is_looked_up_through_its_list(self):
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+        foreign = Store.objects.create(task=other_list, name="Their shop")
+
+        response = self.client.post(reverse("delete-store", args=[self.groceries.pk, foreign.pk]))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Store.objects.filter(pk=foreign.pk).exists())
+
+    def test_only_shopping_lists_have_stores(self):
+        response = self.client.post(reverse("add-store", args=[self.pantry.pk]), {"name": "Lidl", "colour": "blue"})
+
+        self.assertEqual(response.status_code, 404)
+
+
+class SupplyStoresPageTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    def supply(self):
+        return self.client.get(reverse("deploy-location", args=["supply"]))
+
+    def test_without_stores_the_list_has_no_headers(self):
+        self.buy("Milk")
+
+        self.assertNotContains(self.supply(), 'class="item-group"')
+
+    def test_the_list_is_grouped_under_store_headers(self):
+        lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        GroceryItem.objects.create(task=self.groceries, name="Cheese", store=lidl)
+        self.buy("Milk")
+
+        response = self.supply()
+
+        self.assertContains(response, f'<li class="item-group" style="--store: {lidl.hex}">', html=False)
+        self.assertContains(response, '<span class="item-group-name">Anywhere</span>', html=False)
+
+    def test_mission_page_is_grouped_too(self):
+        lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        GroceryItem.objects.create(task=self.groceries, name="Cheese", store=lidl)
+
+        response = self.client.get(reverse("details-task", args=[self.groceries.pk]))
+
+        self.assertContains(response, '<span class="item-group-name">Lidl</span>', html=False)
+
+    def test_restock_checkbox_shows_the_setting(self):
+        checkbox = re.compile(r'<input type="checkbox" name="restocks_pantry"[^>]*>')
+
+        def is_ticked():
+            tag = checkbox.search(self.supply().content.decode()).group()
+            return re.search(r"\bchecked\b", tag) is not None
+
+        self.assertTrue(is_ticked())
+        self.groceries.restocks_pantry = False
+        self.groceries.save(update_fields=["restocks_pantry"])
+        self.assertFalse(is_ticked())
+
+    def test_more_stores_and_items_do_not_mean_more_queries(self):
+        lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        GroceryItem.objects.create(task=self.groceries, name="Cheese", store=lidl)
+        with CaptureQueriesContext(connection) as few:
+            self.supply()
+
+        for index in range(5):
+            store = Store.objects.create(task=self.groceries, name=f"Store {index}")
+            GroceryItem.objects.create(task=self.groceries, name=f"Item {index}", store=store)
+        with CaptureQueriesContext(connection) as many:
+            self.supply()
+
+        self.assertEqual(len(few), len(many), "each store or item should not add a query")
+
+
+class DialogOpenerTests(TaskTestCase):
+    """Every button that opens a dialog must name a dialog that is on the page."""
+
+    def assert_openers_match(self, url):
+        html = self.client.get(url).content.decode()
+        openers = set(re.findall(r'data-dialog="([^"]+)"', html))
+        dialogs = set(re.findall(r'<dialog id="([^"]+)"', html))
+        self.assertTrue(openers, f"no dialog buttons on {url}")
+        self.assertEqual(openers - dialogs, set(), f"buttons on {url} open dialogs that don't exist")
+
+    def test_supply(self):
+        Store.objects.create(task=self.singleton(TaskType.GROCERIES), name="Lidl")
+        self.client.force_login(self.user)
+
+        self.assert_openers_match(reverse("deploy-location", args=["supply"]))
+
+    def test_barracks(self):
+        self.client.force_login(self.user)
+
+        self.assert_openers_match(reverse("deploy-location", args=["barracks"]))
 
 
 class WorkoutFormTests(TaskTestCase):

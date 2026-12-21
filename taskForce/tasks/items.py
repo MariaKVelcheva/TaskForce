@@ -6,8 +6,9 @@ from taskForce.tasks.forms import (
 )
 from taskForce.tasks.mixins import CheckableItem
 from taskForce.tasks.models import (
-    ChoreItem, GroceryItem, ListItem, PantryItem, TaskType, WorkoutItem, Task,
+    ChoreItem, GroceryItem, ListItem, PantryItem, TaskType, WorkoutItem, Task, Store,
 )
+from taskForce.tasks.stores import store_groups
 
 ITEM_MODELS = {
     TaskType.GROCERIES: GroceryItem,
@@ -44,6 +45,8 @@ def get_item_context(task):
         queryset = queryset.select_related("room")
     elif task.type == TaskType.PANTRY:
         queryset = queryset.select_related("grocery_item")
+    elif task.type == TaskType.GROCERIES:
+        queryset = queryset.select_related("store")
     items = list(queryset)
     checkable = issubclass(item_model, CheckableItem)
 
@@ -58,6 +61,12 @@ def get_item_context(task):
     if task.type == TaskType.PANTRY:
         context["in_stock"] = [item for item in items if item.quantity > 0]
         context["out_of_stock"] = [item for item in items if item.quantity == 0]
+    elif task.type == TaskType.GROCERIES:
+        stores = list(task.stores.all())
+        context["stores"] = stores
+        context["store_groups"] = store_groups(items, stores)
+        context["store_colours"] = Store.Colour.choices
+        context["next_colour"] = Store.next_colour(stores)
     return context
 
 

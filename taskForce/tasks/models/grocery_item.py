@@ -31,6 +31,16 @@ class GroceryItem(RecurringItem, CheckableItem, TaskItem):
         verbose_name=_("amount to buy"),
     )
 
+    # NULL = anywhere. Deleting a store keeps its items, which can then be bought anywhere.
+    store = models.ForeignKey(
+        to="tasks.Store",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="groceries",
+        verbose_name=_("store"),
+    )
+
     @property
     def is_linked(self):
         return self.pantry_item_id is not None

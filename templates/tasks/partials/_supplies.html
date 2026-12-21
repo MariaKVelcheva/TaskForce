@@ -6,8 +6,15 @@
 
     {% if items %}
     <ul class="item-list">
-        {% for item in items %}
-        {% if not item.is_recurring or not item.is_done %}
+        {% for group in store_groups %}
+        {% if stores %}
+        <li class="item-group"{% if group.store %} style="--store: {{ group.store.hex }}"{% endif %}>
+            {% if group.store %}<span class="item-group-swatch" aria-hidden="true"></span>{% endif %}
+            <span class="item-group-name">{% if group.store %}{{ group.store.name }}{% else %}Anywhere{% endif %}</span>
+            <span class="item-group-count">{{ group.items|length }}</span>
+        </li>
+        {% endif %}
+        {% for item in group.items %}
         <li class="item-row{% if item.is_done %} done{% endif %}{% if item.is_due_now %} due{% endif %}">
             <form method="post" action="{% url 'toggle-item' task.pk item.pk %}" class="item-toggle-form">
                 {% csrf_token %}
@@ -44,7 +51,7 @@
                 <button type="submit" class="item-delete" title="Remove">&times;</button>
             </form>
         </li>
-        {% endif %}
+        {% endfor %}
         {% endfor %}
     </ul>
 
@@ -113,6 +120,17 @@
                        placeholder="—" min="1" max="365" aria-label="Buy every N days">
                 <label for="id_grocery_frequency_{{ task.pk }}">days</label>
             </span>
+            {% if stores %}
+            <span class="item-add-unit">
+                <label for="id_grocery_store_{{ task.pk }}">at</label>
+                <select name="store" id="id_grocery_store_{{ task.pk }}" class="item-add-store" data-keep>
+                    <option value="">Anywhere</option>
+                    {% for store in stores %}
+                    <option value="{{ store.pk }}">{{ store.name }}</option>
+                    {% endfor %}
+                </select>
+            </span>
+            {% endif %}
         </div>
     </form>
 
@@ -121,9 +139,50 @@
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         <label class="items-setting-label">
             <input type="checkbox" name="restocks_pantry" data-autosubmit
-                   checked>
+                   {% if task.restocks_pantry %}checked{% endif %}>
             Checked products go to the shelves
         </label>
     </form>
 </div>
+
+{# Outside .items-block on purpose: these forms submit normally and redirect, not by fetch. #}
+<details class="stores-manage">
+    <summary>Stores{% if stores %} ({{ stores|length }}){% endif %}</summary>
+
+    {% for store in stores %}
+    <form method="post" action="{% url 'edit-store' task.pk store.pk %}" class="store-form" style="--store: {{ store.hex }}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <span class="store-swatch" aria-hidden="true"></span>
+        <input type="text" name="name" value="{{ store.name }}" maxlength="40" required
+               aria-label="Name of {{ store.name }}">
+        <select name="colour" aria-label="Colour of {{ store.name }}">
+            {% for value, label in store_colours %}
+            <option value="{{ value }}"{% if value == store.colour %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="items-action-btn">Save</button>
+        <button type="button" class="items-action-btn store-delete"
+                data-dialog="delete-store-{{ store.pk }}" aria-haspopup="dialog">Delete</button>
+    </form>
+
+    {% url 'delete-store' task.pk store.pk as delete_url %}
+    {% with delete_title="Delete "|add:store.name|add:"?" %}
+    {% include "common/partials/_confirm_dialog.html" with id="delete-store-" id_suffix=store.pk title=delete_title message="The store disappears. Its items stay on the list and can be bought anywhere." action=delete_url confirm="Delete store" items=None return_to=request.get_full_path %}
+    {% endwith %}
+    {% endfor %}
+
+    <form method="post" action="{% url 'add-store' task.pk %}" class="store-form store-form-new">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <input type="text" name="name" maxlength="40" required placeholder="New store..."
+               aria-label="New store name">
+        <select name="colour" aria-label="Colour of the new store">
+            {% for value, label in store_colours %}
+            <option value="{{ value }}"{% if value == next_colour %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="items-action-btn">Add store</button>
+    </form>
+</details>
 

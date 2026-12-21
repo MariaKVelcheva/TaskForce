@@ -11,7 +11,7 @@ update(task=...) moves rows without calling save(), so nothing is re-triggered
 
 from django.utils.translation import gettext_lazy as _
 
-from taskForce.tasks.models import ChoreItem, GroceryItem, PantryItem, Room, TaskType
+from taskForce.tasks.models import ChoreItem, GroceryItem, PantryItem, Room, TaskType, Store
 from taskForce.tasks.rooms import create_default_rooms
 
 SUPPLIES = "supplies"
@@ -47,6 +47,7 @@ def move_supplies(source, target):
 
     PantryItem.objects.filter(task=src[TaskType.PANTRY]).update(task=dst[TaskType.PANTRY])
     GroceryItem.objects.filter(task=src[TaskType.GROCERIES]).update(task=dst[TaskType.GROCERIES])
+    Store.objects.filter(task=src[TaskType.GROCERIES]).update(task=dst[TaskType.GROCERIES])
 
     dst_groceries = dst[TaskType.GROCERIES]
     dst_groceries.restocks_pantry = src[TaskType.GROCERIES].restocks_pantry

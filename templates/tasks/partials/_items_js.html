@@ -27,7 +27,9 @@
     }
     // Swap a block for its fresh version, keeping the search text, the scroll
     // position and which <details> were open (an "+ Add" form stays unfolded).
-    function replaceBlock(current, fresh) {
+        function replaceBlock(current, fresh) {
+        // Choices to keep between adds (the store you're adding to), by field name.
+        const kept = [...current.querySelectorAll("[data-keep]")].map((field) => [field.name, field.value]);
         const search = current.querySelector("[data-search-list]");
         const query = search ? search.value : "";
         const list = current.querySelector(".item-list");
@@ -46,6 +48,10 @@
         }
         const freshList = fresh.querySelector(".item-list");
         if (freshList) freshList.scrollTop = scroll;
+        kept.forEach(([name, value]) => {
+            const field = fresh.querySelector(`[data-keep][name="${name}"]`);
+            if (field && [...field.options].some((option) => option.value === value)) field.value = value;
+        });
     }
 
     async function refreshAllBlocks() {

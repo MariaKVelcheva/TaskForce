@@ -33,7 +33,7 @@ The map is designed to answer one question without reading anything: **where sho
 ### Inside the buildings
 
 - **HQ** and the **rec room** show a noticeboard of missions grouped by urgency — action required, today, next 48 hours, later, no deadline — with a quick-add form.
-- The **supply depot** opens onto two panels side by side: the **shelves**, with a search box and their own scrolling, and the **shopping list**, with its funds.
+- The **supply depot** opens onto two panels side by side: the **shelves**, with a search box, their own scrolling and a folded "out of stock" section, and the **shopping list**, grouped by store, with its funds.
 - The **barracks** shows one card per room — Kitchen, Bathroom, Bedroom and the rest — each with its duties. Rooms with something due are edged in rust; empty rooms step back. Rooms can be renamed, added ("Dad's office") and deleted.
 - The **training ground** opens onto a Monday-to-Sunday planner: today highlighted, rest days marked, drills added to a day from an exercise library with optional reps and minutes, and an "unplanned" tray for drills without a day.
 
@@ -44,6 +44,7 @@ The map is designed to answer one question without reading anything: **where sho
 | **Mission** | A single task, belonging to one unit. Has a name, a type, a priority, and optionally a due date, an assignee and a monthly budget. Missions are active or inactive. |
 | **Standing order** | A one-off mission with no items ("buy Mom a present"). The only kind of mission that is *accomplished*: doing so earns one point and retires it from the board. |
 | **Unit** | A group of users, joined by an invite link, with exactly one **commander**; everyone else is an **operative**. Every user also has a **personal unit** — their Lone Wolf base — which no one else can join. |
+| **Store** | A shop on a unit's shopping list, with a colour. Items without a store can be bought **anywhere**. |
 | **Room** | A part of the household in a unit's chore rota. Every rota starts with five; units rename them and add their own. Duties without a room belong to **General**. |
 | **Comms** | Messaging inside group units. Visibility comes entirely from unit membership — there are no direct messages, and personal bases have no comms. |
 | **Avatar** | A user's game profile: intel points, time zone, and the unit whose base Deploy is showing. |
@@ -127,7 +128,7 @@ A few decisions that are easy to miss from the code alone.
 
 **One path for stock coming in.** A bought grocery item restocks the shelves through its link to a pantry product. An item typed by hand is linked on the way — to the product with the same name, or to a new one created already stocked, so it doesn't arrive "low" and put itself straight back on the list. Unticking reverses the link's amount. Adding a product that already exists is refused rather than merged: declaring "milk" again is not the same as buying more.
 
-**Rooms are rows, General is not.** Rooms belong to a chore rota, so a family can have "Stacey's bedroom" and another "Bedroom 2". A duty with no room is in General, which therefore always exists and can't be deleted; deleting a room moves its duties there (`SET_NULL`) instead of deleting them. The barracks page builds every card in two queries, whatever the number of rooms, and a test pins it.
+**Rooms and stores are rows; General and "anywhere" are not.** Rooms belong to a chore rota, so a family can have "Stacey's bedroom" and another "Bedroom 2". A duty with no room is in General, which therefore always exists and can't be deleted; deleting a room moves its duties there (`SET_NULL`) instead of deleting them. The barracks page builds every card in two queries, whatever the number of rooms, and a test pins it. Stores work the same way on the shopping list.
 
 **Creating a unit is one function.** `create_unit()` makes the unit, its commander, its shared lists and its default rooms in a single transaction, and every entry point — sign-up, the unit form, tests — goes through it. When the commander chooses to bring missions from their Lone Wolf base, the move happens inside that same transaction: if anything fails, the unit isn't created and nothing has moved. The new unit's lists are empty at that moment, so items change owner without any merging.
 

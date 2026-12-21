@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from taskForce.tasks.models import (
-    SINGLETON_TYPES, ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Room,
+    SINGLETON_TYPES, ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Room, Store,
 )
 from taskForce.units.models import Unit
 
@@ -164,6 +164,12 @@ class LocationQuickAddForm(forms.ModelForm):
 
 
 class GroceryItemForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        store = self.fields["store"]
+        store.queryset = Store.objects.filter(task_id=self.instance.task_id)
+        store.empty_label = _("Anywhere")
+
     def clean_name(self):
         name = self.cleaned_data["name"]
         existing = (
@@ -183,11 +189,12 @@ class GroceryItemForm(forms.ModelForm):
 
     class Meta:
         model = GroceryItem
-        fields = ("name", "quantity", "frequency_days")
+        fields = ("name", "quantity", "frequency_days", "store")
         labels = {
             "name": _("Grocery item"),
             "quantity": _("Quantity"),
             "frequency_days": _("Buy every (days)"),
+            "store": _("Store"),
         }
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": _("Add supply...")}),

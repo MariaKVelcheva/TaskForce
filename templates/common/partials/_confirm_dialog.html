@@ -2,6 +2,7 @@
 <dialog id="{{ id }}{{ id_suffix }}" class="confirm-dialog" aria-labelledby="{{ id }}{{ id_suffix }}-title">
   <form method="post" action="{{ action }}" class="confirm-dialog__body">
     {% csrf_token %}
+    {% if return_to %}<input type="hidden" name="next" value="{{ return_to }}">{% endif %}
     <h2 id="{{ id }}{{ id_suffix }}-title">{{ title }}</h2>
     <p>{{ message }}</p>
       {% if items %}
@@ -22,3 +23,4 @@
     </div>
   </form>
 </dialog>
+

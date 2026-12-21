@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from taskForce.accounts.tests import PASSWORD
 from taskForce.budget.models import Spending
-from taskForce.tasks.models import TaskType, ChoreItem, GroceryItem, PantryItem, Room
+from taskForce.tasks.models import TaskType, ChoreItem, GroceryItem, PantryItem, Room, Store
 from taskForce.tasks.transfer import transfer_options, CHORES, SUPPLIES
 from taskForce.units.forms import CreateUnitForm
 from taskForce.units.services import create_personal_unit, create_unit
@@ -358,6 +358,19 @@ class BringMissionsTests(TestCase):
         self.assertFalse(self.mission(family, TaskType.GROCERIES).restocks_pantry)
         self.assertFalse(PantryItem.objects.filter(task=self.pantry).exists())
         self.assertFalse(GroceryItem.objects.filter(task=self.groceries).exists())
+
+    def test_stores_move_with_the_supplies(self):
+        lidl = Store.objects.create(task=self.groceries, name="Lidl", colour=Store.Colour.RED)
+        cheese = GroceryItem.objects.create(task=self.groceries, name="Cheese", store=lidl)
+
+        family = self.form_unit(bring=[SUPPLIES])
+
+        lidl.refresh_from_db()
+        cheese.refresh_from_db()
+        family_list = self.mission(family, TaskType.GROCERIES)
+        self.assertEqual(lidl.task, family_list)
+        self.assertEqual(cheese.store, lidl)
+        self.assertFalse(Store.objects.filter(task=self.groceries).exists())
 
     def test_chores_move_with_their_rooms(self):
         office = Room.objects.create(task=self.chores, name="Dad's office")

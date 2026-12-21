@@ -236,7 +236,7 @@
         {% blocktranslate with name=card.room.name asvar delete_title %}Delete {{ name }}?{% endblocktranslate %}
         {% translate "The room disappears. Its duties are kept and move to General." as delete_message %}
         {% translate "Delete room" as delete_confirm %}
-        {% include "common/partials/_confirm_dialog.html" with id="delete-room" id_suffix=card.room.pk title=delete_title message=delete_message action=delete_url confirm=delete_confirm %}
+                {% include "common/partials/_confirm_dialog.html" with id="delete-room-" id_suffix=card.room.pk title=delete_title message=delete_message action=delete_url confirm=delete_confirm %}
         {% endif %}
 
         <div class="items-block">

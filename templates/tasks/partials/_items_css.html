@@ -386,6 +386,7 @@
     }
 
     .item-add-room,
+    .item-add-store,
     .item-add-num {
         background: none;
         border: none;
@@ -399,6 +400,7 @@
     }
 
     .item-add-room:focus,
+    .item-add-store:focus,
     .item-add-num:focus {
         border-color: var(--khaki);
         color: var(--cream);
@@ -496,5 +498,80 @@
 }
 
 .items-setting-label input { accent-color: var(--khaki); }
+
+/* Stores: group headers on the shopping list, and the "Stores" settings under it */
+.item-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 0 0.3rem;
+    border-bottom: 1px solid var(--store, var(--khaki-dark));
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--khaki-muted);
+}
+
+.item-group:first-child { padding-top: 0.1rem; }
+
+.item-group-swatch,
+.store-swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 2px;
+    background: var(--store, transparent);
+    border: 1px solid var(--store, var(--khaki-dark));
+    flex-shrink: 0;
+}
+
+.item-group-count { margin-left: auto; color: var(--muted); }
+
+.item-add-store { flex: 0 1 9rem; min-width: 0; }
+.item-add-store option,
+.store-form select option { background: var(--olive-dark); color: var(--cream); }
+
+.stores-manage { margin: 0.9rem 0 1.4rem; }
+
+.stores-manage summary {
+    cursor: pointer;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0.3rem 0;
+}
+
+.stores-manage summary:hover { color: var(--khaki); }
+
+.store-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.45rem;
+}
+
+.store-form input[type="text"],
+.store-form select {
+    background: var(--olive-dark);
+    border: 1px solid var(--khaki-dark);
+    border-radius: var(--radius-sm);
+    padding: 0.3rem 0.55rem;
+    color: var(--cream);
+    font-family: 'Barlow', sans-serif;
+    font-size: 0.85rem;
+    outline: none;
+}
+
+.store-form input[type="text"] { flex: 1 1 7rem; min-width: 0; width: auto; }
+.store-form input[type="text"]:focus,
+.store-form select:focus { border-color: var(--khaki); }
+
+.store-form-new { padding-left: 1.1rem; }
+
+.store-delete { border-color: var(--rust); color: var(--rust-light); }
+.store-delete:hover { background: var(--rust); color: var(--cream); }
 </style>
 
