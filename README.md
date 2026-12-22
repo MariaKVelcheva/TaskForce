@@ -33,7 +33,7 @@ The map is designed to answer one question without reading anything: **where sho
 ### Inside the buildings
 
 - **HQ** and the **rec room** show a noticeboard of missions grouped by urgency — action required, today, next 48 hours, later, no deadline — with a quick-add form.
-- The **supply depot** opens onto two panels side by side: the **shelves**, with a search box and their own scrolling, and the **shopping list**, with its funds.
+- The **supply depot** opens onto two panels side by side: the **shelves**, with a search box, their own scrolling and a folded "out of stock" section, and the **shopping list**, grouped by store, with its funds.
 - The **barracks** shows one card per room — Kitchen, Bathroom, Bedroom and the rest — each with its duties. Rooms with something due are edged in rust; empty rooms step back. Rooms can be renamed, added ("Dad's office") and deleted.
 - The **training ground** opens onto a Monday-to-Sunday planner: today highlighted, rest days marked, drills added to a day from an exercise library with optional reps and minutes, and an "unplanned" tray for drills without a day.
 
@@ -45,6 +45,7 @@ The map is designed to answer one question without reading anything: **where sho
 | **Standing order** | A one-off mission with no items ("buy Mom a present"). The only kind of mission that is *accomplished*: doing so earns one point and retires it from the board. |
 | **Unit** | A group of users, joined by an invite link, with exactly one **commander**; everyone else is an **operative**. Every user also has a **personal unit** — their Lone Wolf base — which no one else can join. |
 | **Room** | A part of the household in a unit's chore rota. Every rota starts with five; units rename them and add their own. Duties without a room belong to **General**. |
+| **Store** | A shop on a unit's shopping list, with a colour. Items without a store can be bought **anywhere**. |
 | **Comms** | Messaging inside group units. Visibility comes entirely from unit membership — there are no direct messages, and personal bases have no comms. |
 | **Avatar** | A user's game profile: intel points, time zone, and the unit whose base Deploy is showing. |
 | **Intel points** | One point per checked item or accomplished standing order, earned by whoever did it. Unchecking returns the point from the person who earned it, not from whoever unchecks. |
@@ -67,6 +68,10 @@ Items are where the work happens:
 - **Pantry products** are counted, not checked, with −/+ buttons, and each name appears once per pantry (ignoring case). A product that runs out — or drops to an optional "low at" level — **adds itself to the shopping list**, with the amount needed to restock.
 
 **The shopping list and the shelves keep each other up to date.** Buying a product from the list puts it on the shelves: the amount is added to an existing product with the same name, or the product is created already stocked ("6" in the quantity adds six; "2 kg" adds one). Unticking takes the stock back. A checkbox under the list turns this off for households that only use the list.
+
+**Stores** sort the shopping list. A household adds its shops (Carrefour, Lidl) right under the list, each with a colour, picks one when adding an item, and the list groups what to buy under each store, then "anywhere". Deleting a store keeps its items, which can then be bought anywhere.
+
+Each thing to buy is on the list once. A name already waiting to be bought is refused, ignoring case, and when a product runs out after someone has already typed it on the list by hand, that line is linked to the shelves instead of being added a second time. A product bought on a schedule ("milk every 7 days") and tracked on the shelves gets a note when it is added: the two don't restock each other.
 
 ## Units
 
@@ -104,7 +109,7 @@ A mission without a budget of its own shows the unit's funds, labelled as such, 
 | --- | --- |
 | `accounts` | Users, avatars, profiles, password change and reset, account deletion, per-user time zone middleware |
 | `common` | Mode chooser, the Recruit tour, Debrief dashboard, Deploy map and the map engine, location pages and interiors, shared templates and dialogs, context processors |
-| `tasks` | Missions and their items: models, views, forms, filtering, locations, urgency rules, rooms, the exercise library, the shopping run, moving missions into a new unit |
+| `tasks` | Missions and their items: models, views, forms, filtering, locations, urgency rules, rooms, stores, the exercise library, the shopping run, moving missions into a new unit |
 | `units` | Units, memberships and roles, unit settings, command hand-over, invites, the active-unit switcher, unit creation |
 | `budget` | Spending, monthly budgets, funds calculations |
 | `comms` | Conversations, messages, read state |
@@ -117,7 +122,7 @@ A few decisions that are easy to miss from the code alone.
 
 **Permission lives in the queryset.** Every view resolves its objects through `Task.objects.visible_to(user)` or an equivalent filter, rather than trusting the page that linked there. Since every mission belongs to a unit, visibility is a single rule — "missions of units I am a member of" — written as an `Exists` subquery rather than a join, so missions are never duplicated and no query needs `DISTINCT`. Commander-only actions start from one `commanded_by(user)` query, which keeps the user and the role on the same membership row. Child objects are looked up through their parent (`Room` by its rota, an item by its mission), so an id from another unit is a 404 even through a mission you can see.
 
-**The database enforces the rules that matter.** One grocery list, pantry, chore rota and workout per unit, exactly one commander per unit, one product name per pantry and one room name per rota (both ignoring case) are unique constraints. Shared lists can never be deactivated, due dates only exist on standing orders and lists, only standing orders can be accomplished, a grocery item linked to the pantry cannot also be recurring, and amounts and budgets must be positive — all check constraints. The views hide the buttons and the forms give the friendly message; the database is the guarantee.
+**The database enforces the rules that matter.** One grocery list, pantry, chore rota and workout per unit, exactly one commander per unit, one product name per pantry, one room name per rota and one store name per shopping list (all ignoring case) are unique constraints. Shared lists can never be deactivated, due dates only exist on standing orders and lists, only standing orders can be accomplished, a grocery item linked to the pantry cannot also be recurring, and amounts and budgets must be positive — all check constraints. The views hide the buttons and the forms give the friendly message; the database is the guarantee.
 
 **Points are claimed, not computed.** Checking an item is a conditional `UPDATE ... WHERE is_checked = false` plus an `F()` increment on the checker's points, inside one transaction. Unchecking locks the row with `select_for_update()` to read who earned the point before taking it back. Two people tapping the same item at once cannot both be paid, and a mis-tap can be undone without punishing the wrong person.
 
@@ -125,9 +130,9 @@ A few decisions that are easy to miss from the code alone.
 
 **The pantry reacts to a change, not to a state.** A product goes on the shopping list when its stock *crosses* into low, not whenever it *is* low — so deleting it from the list sticks until the stock goes back up and drops again. Stock changes lock the row, so two people tapping − at once trigger the crossing exactly once. When a product runs low again, its old list line is put back rather than duplicated, and whoever bought it last time keeps their point.
 
-**One path for stock coming in.** A bought grocery item restocks the shelves through its link to a pantry product. An item typed by hand is linked on the way — to the product with the same name, or to a new one created already stocked, so it doesn't arrive "low" and put itself straight back on the list. Unticking reverses the link's amount. Adding a product that already exists is refused rather than merged: declaring "milk" again is not the same as buying more.
+**One path for stock coming in.** A bought grocery item restocks the shelves through its link to a pantry product. An item typed by hand is linked on the way — to the product with the same name, or to a new one created already stocked, so it doesn't arrive "low" and put itself straight back on the list. Unticking reverses the link's amount. A product that runs out looks for a line typed by hand before creating its own, so the two paths meet on one line. Adding a product that already exists is refused rather than merged: declaring "milk" again is not the same as buying more.
 
-**Rooms are rows, General is not.** Rooms belong to a chore rota, so a family can have "Stacey's bedroom" and another "Bedroom 2". A duty with no room is in General, which therefore always exists and can't be deleted; deleting a room moves its duties there (`SET_NULL`) instead of deleting them. The barracks page builds every card in two queries, whatever the number of rooms, and a test pins it.
+**Rooms and stores are rows; General and "anywhere" are not.** Rooms belong to a chore rota, so a family can have "Stacey's bedroom" and another "Bedroom 2". A duty with no room is in General, which therefore always exists and can't be deleted; deleting a room moves its duties there (`SET_NULL`) instead of deleting them. Stores work the same way on the shopping list. The barracks page builds every card in two queries, whatever the number of rooms, and a test pins it.
 
 **Creating a unit is one function.** `create_unit()` makes the unit, its commander, its shared lists and its default rooms in a single transaction, and every entry point — sign-up, the unit form, tests — goes through it. When the commander chooses to bring missions from their Lone Wolf base, the move happens inside that same transaction: if anything fails, the unit isn't created and nothing has moved. The new unit's lists are empty at that moment, so items change owner without any merging.
 
