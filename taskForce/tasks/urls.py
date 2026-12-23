@@ -36,5 +36,6 @@ urlpatterns = [
     path("<int:task_pk>/stores/add/", store_views.add_store, name="add-store"),
     path("<int:task_pk>/stores/<int:store_pk>/edit/", store_views.edit_store, name="edit-store"),
     path("<int:task_pk>/stores/<int:store_pk>/delete/", store_views.delete_store, name="delete-store"),
+    path("<int:task_pk>/stores/sort/", store_views.sort_stores, name="sort-stores"),
 ]
 

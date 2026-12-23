@@ -13,7 +13,7 @@ Everything is framed as a military operation. Tasks are **missions**, groups are
 
 The home page offers two modes, and a tour for anyone new.
 
-**Debrief** — the overview. A dashboard across every unit you belong to: what needs action now, what is due soon, your active missions, and a status line for each of your bases ("6 to buy · 2 duties pending · 1 low"), each part linking straight to that list. Quick add creates a standing order in one field; the full briefing form is one link away. A filterable, paginated mission log, and a **shopping run** page that gathers everything still to buy across all your bases on one screen.
+**Debrief** — the overview. A dashboard across every unit you belong to: what needs action now, what is due soon, your active missions, and a status line for each of your bases ("6 to buy · 2 duties pending · 1 low"), each part linking straight to that list. Quick add creates a standing order in one field; the full briefing form is one link away. A filterable, paginated mission log, and a **shopping run** page that gathers everything still to buy across all your bases on one screen — or only what to buy at one store.
 
 **Deploy** — the visual view. One base at a time: your personal base, or the base of a unit you belong to, switched from the nav. Its missions are laid out on a tile map of a military base, in the style of classic strategy-game adventure maps. Each building is a place where a kind of work happens: the supply depot for groceries and the pantry, the training ground for workouts, the barracks for chores, the rec room for lists and free-time missions, and HQ for standing orders. Deploy is a second rendering of the same data, not a separate app — the same missions appear in both modes.
 
@@ -69,7 +69,7 @@ Items are where the work happens:
 
 **The shopping list and the shelves keep each other up to date.** Buying a product from the list puts it on the shelves: the amount is added to an existing product with the same name, or the product is created already stocked ("6" in the quantity adds six; "2 kg" adds one). Unticking takes the stock back. A checkbox under the list turns this off for households that only use the list.
 
-**Stores** sort the shopping list. A household adds its shops (Carrefour, Lidl) right under the list, each with a colour, picks one when adding an item, and the list groups what to buy under each store, then "anywhere". Deleting a store keeps its items, which can then be bought anywhere.
+**Stores** sort the shopping list. A household adds its shops (Carrefour, Lidl) right under the list, each with a colour, picks one when adding an item, and the list groups what to buy under each store, then "anywhere". Items already on the list are sorted in one go on a page with a dropdown per item. On the shopping run, choosing a store shows what to buy there, from every base, plus everything that can be bought anywhere; "Lidl" on two bases counts as one shop. Deleting a store keeps its items, which can then be bought anywhere.
 
 Each thing to buy is on the list once. A name already waiting to be bought is refused, ignoring case, and when a product runs out after someone has already typed it on the list by hand, that line is linked to the shelves instead of being added a second time. A product bought on a schedule ("milk every 7 days") and tracked on the shelves gets a note when it is added: the two don't restock each other.
 
@@ -174,6 +174,8 @@ A few decisions that are easy to miss from the code alone.
 
 **Confirmations are native dialogs.** Dangerous actions open an HTML `<dialog>` holding an ordinary POST form, through one shared partial and one delegated listener. Focus starts on Cancel, so pressing Enter by accident cancels; Escape and a click outside close it. The server still checks every permission — the dialog is a convenience, not a guard.
 
+**A long form still costs a few queries.** The page that sorts items into stores is a formset with one dropdown per item. Django's model formsets query the stores again for every dropdown, so it uses a plain formset whose choices are built once, and the view matches each row to an item of that list: an id from another list is ignored, a store from another list is refused. A test pins the page's query count.
+
 **Navigation remembers where you came from.** Links into shared pages carry a `next` parameter, validated against open redirects, so "back" returns you to the location or filtered log you came from.
 
 ## Running it locally
@@ -225,3 +227,4 @@ python manage.py test
 - **Training groups.** A unit type with a shared training plan, where each member's drills are ticked separately.
 - **Calorie estimates** for drills, from standard exercise intensity values and an optional body weight.
 - **Budget extras:** splitting costs between members, and a month-by-month history.
+

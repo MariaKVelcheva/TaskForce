@@ -21,7 +21,7 @@ from taskForce.tasks.models import (
     ChoreItem, GroceryItem, ListItem, PantryItem, Task, TaskType, WorkoutItem, Exercise, Room, Store,
 )
 from taskForce.tasks.rooms import room_cards, GENERAL
-from taskForce.tasks.stores import store_groups
+from taskForce.tasks.stores import store_groups, store_chips
 from taskForce.tasks.urgency import bucket_for, group_by_urgency, urgency_key, with_urgency
 from taskForce.units.models import Membership
 from taskForce.units.services import create_personal_unit, create_unit
@@ -1524,6 +1524,203 @@ class SupplyStoresPageTests(ShelvesTestCase):
             self.supply()
 
         self.assertEqual(len(few), len(many), "each store or item should not add a query")
+
+
+class StoreChipsTests(ShelvesTestCase):
+    def test_same_name_on_two_bases_is_one_chip(self):
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+        mine = Store.objects.create(task=self.groceries, name="Lidl", colour=Store.Colour.TEAL)
+        Store.objects.create(task=other_list, name="LIDL", colour=Store.Colour.RED)
+        Store.objects.create(task=self.groceries, name="Carrefour")
+
+        chips = store_chips(Store.objects.order_by("pk"))
+
+        self.assertEqual([chip["key"] for chip in chips], ["carrefour", "lidl"])
+        lidl = chips[1]
+        self.assertEqual((lidl["name"], lidl["hex"]), ("Lidl", mine.hex))
+
+
+class ShoppingRunStoreTests(TaskTestCase):
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.mine = self.singleton(TaskType.GROCERIES)
+        self.family = create_unit(name="Family", commander=self.user)
+        self.theirs = self.singleton(TaskType.GROCERIES, unit=self.family)
+        self.lidl = Store.objects.create(task=self.mine, name="Lidl")
+        self.family_lidl = Store.objects.create(task=self.theirs, name="LIDL")
+        self.monoprix = Store.objects.create(task=self.theirs, name="Monoprix")
+        GroceryItem.objects.create(task=self.mine, name="Cheese", store=self.lidl)
+        GroceryItem.objects.create(task=self.theirs, name="Butter", store=self.family_lidl)
+        GroceryItem.objects.create(task=self.theirs, name="Wine", store=self.monoprix)
+        GroceryItem.objects.create(task=self.mine, name="Milk")
+
+    def shopping_run(self, store=None):
+        url = reverse("shopping-run") + (f"?store={store}" if store else "")
+        return self.client.get(url)
+
+    def names(self, response):
+        return sorted(item.name for item in response.context["items"])
+
+    def test_logged_out_visitors_are_sent_to_log_in(self):
+        self.client.logout()
+
+        response = self.shopping_run("lidl")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_chips_cover_every_base_once_per_name(self):
+        chips = self.shopping_run().context["chips"]
+
+        self.assertEqual([chip["key"] for chip in chips], ["lidl", "monoprix"])
+
+    def test_a_store_shows_its_items_from_every_base_and_anywhere(self):
+        response = self.shopping_run("lidl")
+
+        self.assertEqual(self.names(response), ["Butter", "Cheese", "Milk"])
+        self.assertEqual(response.context["current_store"]["key"], "lidl")
+
+    def test_without_a_store_everything_shows(self):
+        self.assertEqual(self.names(self.shopping_run()), ["Butter", "Cheese", "Milk", "Wine"])
+
+    def test_an_unknown_store_shows_everything(self):
+        response = self.shopping_run("nowhere")
+
+        self.assertIsNone(response.context["current_store"])
+        self.assertEqual(len(self.names(response)), 4)
+
+    def test_other_peoples_stores_are_not_chips(self):
+        stranger = User.objects.create_user("stranger", password="x")
+        their_list = create_personal_unit(stranger).tasks.get(type=TaskType.GROCERIES)
+        Store.objects.create(task=their_list, name="Secret shop")
+
+        keys = [chip["key"] for chip in self.shopping_run().context["chips"]]
+
+        self.assertNotIn("secret shop", keys)
+
+    def test_ticking_returns_to_the_filtered_run(self):
+        response = self.shopping_run("lidl")
+
+        self.assertEqual(response.context["next_url"], reverse("shopping-run") + "?store=lidl")
+
+    def test_more_stores_and_items_do_not_mean_more_queries(self):
+        with CaptureQueriesContext(connection) as few:
+            self.shopping_run("lidl")
+
+        for index in range(5):
+            store = Store.objects.create(task=self.theirs, name=f"Shop {index}")
+            GroceryItem.objects.create(task=self.theirs, name=f"Thing {index}", store=store)
+        with CaptureQueriesContext(connection) as many:
+            self.shopping_run("lidl")
+
+        self.assertEqual(len(few), len(many), "each store or item should not add a query")
+
+
+class SortStoresTests(ShelvesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        self.url = reverse("sort-stores", args=[self.groceries.pk])
+        self.lidl = Store.objects.create(task=self.groceries, name="Lidl")
+        self.carrefour = Store.objects.create(task=self.groceries, name="Carrefour")
+
+    def post(self, rows, **extra):
+        data = {
+            "form-TOTAL_FORMS": str(len(rows)),
+            "form-INITIAL_FORMS": str(len(rows)),
+        }
+        for index, (item, store) in enumerate(rows):
+            data[f"form-{index}-item"] = str(item.pk)
+            data[f"form-{index}-store"] = "" if store is None else str(store.pk)
+        data.update(extra)
+        return self.client.post(self.url, data)
+
+    def listed(self, response):
+        return [form.grocery.name for form in response.context["formset"]]
+
+    def test_lists_what_is_still_to_buy_including_resting_items(self):
+        self.buy("Milk")
+        self.buy("Bread").tick(self.user)
+        GroceryItem.objects.create(
+            task=self.groceries, name="Coffee", frequency_days=7, last_done_at=timezone.now(),
+        )
+
+        self.assertEqual(self.listed(self.client.get(self.url)), ["Coffee", "Milk"])
+
+    def test_saving_moves_items_and_says_how_many(self):
+        milk = self.buy("Milk")
+        cheese = GroceryItem.objects.create(task=self.groceries, name="Cheese", store=self.lidl)
+
+        response = self.post([(milk, self.carrefour), (cheese, None)])
+
+        milk.refresh_from_db()
+        cheese.refresh_from_db()
+        self.assertEqual((milk.store, cheese.store), (self.carrefour, None))
+        self.assertIn("2 items sorted.", [str(m) for m in get_messages(response.wsgi_request)])
+        self.assertRedirects(response, reverse("deploy-location", args=["supply"]))
+
+    def test_saving_without_changes_says_so(self):
+        milk = self.buy("Milk")
+
+        response = self.post([(milk, None)])
+
+        self.assertIn("Nothing changed.", [str(m) for m in get_messages(response.wsgi_request)])
+
+    def test_another_lists_store_is_refused(self):
+        milk = self.buy("Milk")
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+        foreign = Store.objects.create(task=other_list, name="Their shop")
+
+        response = self.post([(milk, foreign)])
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["formset"].errors[0])
+        milk.refresh_from_db()
+        self.assertIsNone(milk.store)
+
+    def test_another_lists_item_is_left_alone(self):
+        milk = self.buy("Milk")
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+        theirs = GroceryItem.objects.create(task=other_list, name="Their milk")
+
+        self.post([(milk, self.lidl), (theirs, self.lidl)])
+
+        theirs.refresh_from_db()
+        self.assertIsNone(theirs.store_id)
+        milk.refresh_from_db()
+        self.assertEqual(milk.store, self.lidl)
+
+    def test_returns_to_a_safe_next_only(self):
+        milk = self.buy("Milk")
+        details = reverse("details-task", args=[self.groceries.pk])
+
+        self.assertRedirects(self.post([(milk, None)], next=details), details)
+        response = self.post([(milk, None)], next="https://evil.example/")
+        self.assertRedirects(response, reverse("deploy-location", args=["supply"]))
+
+    def test_another_units_list_is_not_found(self):
+        other_list = self.other_unit().tasks.get(type=TaskType.GROCERIES)
+
+        response = self.client.get(reverse("sort-stores", args=[other_list.pk]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_more_rows_do_not_mean_more_queries(self):
+        self.buy("Milk")
+        with CaptureQueriesContext(connection) as few:
+            self.client.get(self.url)
+
+        for index in range(10):
+            self.buy(f"Item {index}")
+        with CaptureQueriesContext(connection) as many:
+            self.client.get(self.url)
+
+        self.assertEqual(len(few), len(many), "each row's dropdown should not query the stores")
+
+    def test_supply_links_here_once_there_are_stores(self):
+        response = self.client.get(reverse("deploy-location", args=["supply"]))
+
+        self.assertContains(response, self.url)
 
 
 class DialogOpenerTests(TaskTestCase):

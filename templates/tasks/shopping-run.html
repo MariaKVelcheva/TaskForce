@@ -31,6 +31,52 @@
         margin-top: 0.3rem;
     }
 
+    .run-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: 1rem;
+    }
+
+    .run-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.68rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--khaki-muted);
+        border: 1px solid var(--khaki-dark);
+        border-radius: var(--radius-sm);
+        padding: 0.3rem 0.65rem;
+        text-decoration: none;
+    }
+
+    .run-chip:hover { border-color: var(--khaki); color: var(--khaki); }
+
+    .run-chip[aria-current="true"] {
+        background: var(--khaki);
+        border-color: var(--khaki);
+        color: var(--ink);
+    }
+
+    .run-chip .store-swatch { width: 0.6rem; height: 0.6rem; }
+
+    .item-store-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.58rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--khaki-muted);
+        flex-shrink: 0;
+    }
+
+    .item-store-tag .store-swatch { width: 0.55rem; height: 0.55rem; }
+
     .item-unit-tag {
         font-family: 'Share Tech Mono', monospace;
         font-size: 0.58rem;
@@ -51,10 +97,22 @@
     <div class="run-header">
         <div>
             <h1 class="run-title">Shopping run</h1>
-            <p class="run-sub">Everything to buy, across all your bases</p>
+            <p class="run-sub">{% if current_store %}What to buy at {{ current_store.name }}, plus anything from anywhere{% else %}Everything to buy, across all your bases{% endif %}</p>
         </div>
         <a href="{% url 'debrief' %}" class="btn btn-ghost" style="font-size: 0.8rem;">← HQ</a>
     </div>
+
+    {% if chips %}
+    <div class="run-chips" role="group" aria-label="Filter by store">
+        <a href="{% url 'shopping-run' %}" class="run-chip"{% if not current_store %} aria-current="true"{% endif %}>All</a>
+        {% for chip in chips %}
+        <a href="{% url 'shopping-run' %}?store={{ chip.key|urlencode }}" class="run-chip"
+           style="--store: {{ chip.hex }}"{% if current_store.key == chip.key %} aria-current="true"{% endif %}>
+            <span class="store-swatch" aria-hidden="true"></span>{{ chip.name }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     <div class="items-block" data-block="run" data-refresh="page">
         {% if items %}
@@ -77,12 +135,18 @@
                 <span class="item-qty">{{ item.quantity }}</span>
                 {% endif %}
 
+                {% if item.store %}
+                <span class="item-store-tag" style="--store: {{ item.store.hex }}">
+                    <span class="store-swatch" aria-hidden="true"></span>{{ item.store.name }}
+                </span>
+                {% endif %}
+
                 <span class="item-unit-tag">{% if item.task.unit.personal_for_id %}Personal{% else %}{{ item.task.unit.name }}{% endif %}</span>
             </li>
             {% endfor %}
         </ul>
         {% else %}
-        <div class="items-empty">Nothing to buy. Fully stocked.</div>
+        <div class="items-empty">{% if current_store %}Nothing to buy at {{ current_store.name }}.{% else %}Nothing to buy. Fully stocked.{% endif %}</div>
         {% endif %}
     </div>
 

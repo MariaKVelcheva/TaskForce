@@ -1,0 +1,131 @@
+{% extends "common/base.html" %}
+
+{% block title %}Sort by store — Task: Force!{% endblock %}
+
+{% block extra_css %}
+{% include "tasks/partials/_items_css.html" %}
+<style>
+    .sort-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.2rem;
+    }
+
+    .sort-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 1.8rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--khaki);
+    }
+
+    .sort-sub {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 0.68rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 0.3rem;
+    }
+
+    .sort-list { list-style: none; padding: 0; margin: 0; }
+
+    .sort-row {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid var(--olive);
+    }
+
+    .sort-row .store-swatch { visibility: hidden; }
+    .sort-row.has-store .store-swatch { visibility: visible; }
+
+    /* Item names, not form captions: undo the global label style from base.html. */
+    .sort-row label {
+        flex: 1 1 auto;
+        min-width: 0;
+        margin: 0;
+        font-family: 'Barlow', sans-serif;
+        font-size: 0.95rem;
+        letter-spacing: normal;
+        text-transform: none;
+        color: var(--cream);
+        overflow-wrap: anywhere;
+    }
+
+    .sort-select {
+        flex: 0 0 11rem;
+        background: var(--olive-dark);
+        border: 1px solid var(--khaki-dark);
+        border-radius: var(--radius-sm);
+        padding: 0.3rem 0.55rem;
+        color: var(--cream);
+        font-family: 'Barlow', sans-serif;
+        font-size: 0.88rem;
+    }
+
+    .sort-select:focus { border-color: var(--khaki); outline: none; }
+    .sort-select option { background: var(--olive-dark); color: var(--cream); }
+
+    .sort-error { color: var(--rust-light); font-size: 0.8rem; flex-basis: 100%; }
+
+    .sort-actions {
+        display: flex;
+        gap: 0.8rem;
+        justify-content: flex-end;
+        margin-top: 1.2rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 640px; margin: 0 auto;">
+
+    <div class="sort-header">
+        <div>
+            <h1 class="sort-title">Sort by store</h1>
+            <p class="sort-sub">Where each thing on the list is bought</p>
+        </div>
+        <a href="{{ back_url }}" class="btn btn-ghost" style="font-size: 0.8rem;">← Back</a>
+    </div>
+
+    {% if not stores %}
+    <div class="items-empty">No stores yet. Add one under the shopping list first.</div>
+    {% elif not formset.forms %}
+    <div class="items-empty">Nothing to buy, so nothing to sort.</div>
+    {% else %}
+    <form method="post">
+        {% csrf_token %}
+        {{ formset.management_form }}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+        <ul class="sort-list">
+            {% for form in formset %}
+            <li class="sort-row{% if form.grocery.store %} has-store{% endif %}"
+                {% if form.grocery.store %}style="--store: {{ form.grocery.store.hex }}"{% endif %}>
+                {{ form.item }}
+                <span class="store-swatch" aria-hidden="true"></span>
+                <label for="{{ form.store.id_for_label }}">
+                    {{ form.grocery.name|default:"(no longer on the list)" }}
+                    {% if form.grocery.is_recurring %}<span class="item-cycle">regular</span>{% endif %}
+                </label>
+                {{ form.store }}
+                {% if form.store.errors %}<span class="sort-error">{{ form.store.errors.0 }}</span>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+
+        <div class="sort-actions">
+            <a href="{{ back_url }}" class="btn btn-ghost">Cancel</a>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+    </form>
+    {% endif %}
+
+</div>
+{% endblock %}
+

@@ -16,7 +16,8 @@ from taskForce.tasks.exercises import find_or_create_exercise
 from taskForce.tasks.forms import CreateTaskForm, UpdateTaskForm
 from taskForce.tasks.items import ITEM_FORMS, ITEM_MODELS, get_item_context
 from taskForce.tasks.mixins import CheckableItem, RecurringItem
-from taskForce.tasks.models import SINGLETON_TYPES, Task, TaskType, GroceryItem, PantryItem, WorkoutItem
+from taskForce.tasks.models import SINGLETON_TYPES, Task, TaskType, GroceryItem, PantryItem, WorkoutItem, Store
+from taskForce.tasks.stores import store_chips
 from taskForce.tasks.urgency import with_urgency
 from taskForce.units.models import Membership
 from taskForce.units.services import active_unit_for
@@ -403,17 +404,31 @@ class ShoppingRunView(LoginRequiredMixin, ListView):
     context_object_name = "items"
 
     def get_queryset(self):
+        # Runs after LoginRequiredMixin has checked the login, so the user is real here.
+        lists = Task.objects.visible_to(self.request.user).filter(type=TaskType.GROCERIES)
+        self.chips = store_chips(Store.objects.filter(task__in=lists))
+        wanted = self.request.GET.get("store", "").strip().lower()
+        # An unknown store in the address (renamed, deleted, typed by hand) shows everything.
+        self.store = next((chip for chip in self.chips if chip["key"] == wanted), None)
+
         pending = GroceryItem.objects.pending().values("pk")
-        return (
+        items = (
             GroceryItem.objects
-            .filter(task__in=Task.objects.visible_to(self.request.user))
+            .filter(task__in=lists)
             .filter(Q(pk__in=pending) | Q(is_checked=True))
-            .select_related("task__unit")
+            .select_related("task__unit", "store")
             .order_by(Lower("name"), "task__unit__name")
         )
+        if self.store:
+            # Items for anywhere can be bought at this store too.
+            items = items.filter(Q(store__isnull=True) | Q(store__name__iexact=self.store["key"]))
+        return items
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["next_url"] = self.request.get_full_path()
+        context["chips"] = self.chips
+        context["current_store"] = self.store
         return context
+
 

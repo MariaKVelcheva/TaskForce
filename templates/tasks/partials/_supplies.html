@@ -172,6 +172,10 @@
     {% endwith %}
     {% endfor %}
 
+    {% if stores %}
+    <a href="{% url 'sort-stores' task.pk %}?next={{ request.get_full_path|urlencode }}" class="stores-sort-link">Sort items by store &rarr;</a>
+    {% endif %}
+
     <form method="post" action="{% url 'add-store' task.pk %}" class="store-form store-form-new">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
