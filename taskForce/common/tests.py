@@ -344,11 +344,45 @@ class DebriefViewTests(CommonTestCase):
         self.assertEqual(response.context["open_tasks_count"], 1)
         self.assertEqual(response.context["done_tasks_count"], 1)
 
+    def test_a_drill_planned_today_says_so(self):
+        workout = self.user.personal_unit.tasks.get(type=TaskType.WORKOUT)
+        today = timezone.localdate().weekday()
+        WorkoutItem.objects.create(task=workout, name="Push-ups", exercise=Exercise.objects.first(), weekday=today)
+
+        response = self.client.get(reverse(self.url_name))
+
+        self.assertContains(response, '<span class="flag-reason">drills today</span>', html=False)
+
     def test_overdue_includes_low_stock(self):
         pantry = self.user.personal_unit.tasks.get(type=TaskType.PANTRY)
         PantryItem.objects.create(task=pantry, name="milk", quantity=0, threshold=1)
         response = self.client.get(reverse(self.url_name))
         self.assertIn(pantry, response.context["overdue_tasks"])
+
+
+class SiteNavTests(CommonTestCase):
+    def test_the_menu_button_controls_the_list_of_links(self):
+        html = self.client.get(reverse("debrief")).content.decode()
+
+        self.assertIn('aria-expanded="false" aria-controls="nav-links"', html)
+        self.assertIn('<ul class="nav-links" id="nav-links">', html)
+
+    def test_pages_start_without_js_and_switch_before_drawing(self):
+        html = self.client.get(reverse("debrief")).content.decode()
+
+        self.assertIn('<html lang="en" class="no-js">', html)
+        self.assertLess(
+            html.index('classList.replace("no-js", "js")'), html.index("<style>"),
+            "the class must change before the styles apply, or the menu flashes open",
+        )
+
+    def test_logged_out_visitors_get_no_menu_button(self):
+        self.client.logout()
+
+        response = self.client.get(reverse("login"))
+
+        self.assertNotContains(response, 'class="nav-toggle"')
+        self.assertContains(response, reverse("register"))
 
 
 class TypeNavTests(CommonTestCase):

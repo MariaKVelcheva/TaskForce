@@ -7,6 +7,7 @@
 <style>
     .detail-header {
         display: flex;
+        flex-wrap: wrap;
         align-items: flex-start;
         justify-content: space-between;
         gap: 1rem;
@@ -42,9 +43,10 @@
 
     .detail-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 0.5rem;
-        flex-shrink: 0;
-    }
+        min-width: 0;
+    }.item-row
 
     .detail-grid {
         display: grid;

@@ -447,8 +447,14 @@
     .flag-reason.soon { color: #d5ca70; }
 
     @media (max-width: 620px) {
-        .stats-row { grid-template-columns: repeat(2, 1fr); }
-        .dashboard-grid { grid-template-columns: 1fr; }
+        .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        /* minmax(0, 1fr), not 1fr: a plain 1fr won't shrink below its widest no-wrap row. */
+        .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+
+        /* Flagged missions: the whole name on the first line, type and reason under it. */
+        .flag-item { flex-wrap: wrap; row-gap: 0.3rem; }
+        .flag-name { flex-basis: calc(100% - 8px - 0.75rem); white-space: normal; }
+        .flag-type { margin-left: calc(8px + 0.75rem); }
     }
 </style>
 {% endblock %}
@@ -502,8 +508,8 @@
             <span class="flag-reason">duties due</span>
             {% elif task.has_low_stock %}
             <span class="flag-reason">stock low</span>
-                {% elif task.has_open_workout %}
-                <span class="flag-reason">drills today low</span>
+            {% elif task.has_open_workout %}
+            <span class="flag-reason">drills today</span>
             {% elif task.due_date %}
             <span class="flag-reason">{{ task.due_date|timesince }} late</span>
             {% endif %}

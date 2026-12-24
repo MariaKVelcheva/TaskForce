@@ -176,6 +176,8 @@ A few decisions that are easy to miss from the code alone.
 
 **A long form still costs a few queries.** The page that sorts items into stores is a formset with one dropdown per item. Django's model formsets query the stores again for every dropdown, so it uses a plain formset whose choices are built once, and the view matches each row to an item of that list: an id from another list is ignored, a store from another list is refused. A test pins the page's query count.
 
+**The same pages on a phone.** Below 860px the navigation folds into a menu button — a real `<button>` with `aria-expanded`, closing on Escape or a tap outside — and its sub-menus open inline, since hover menus don't work with a finger. Without JavaScript the links wrap under the logo instead. Item rows let their buttons wrap under a name rather than squeeze it, and grids use `minmax(0, 1fr)`, so no row can push a page sideways.
+
 **Navigation remembers where you came from.** Links into shared pages carry a `next` parameter, validated against open redirects, so "back" returns you to the location or filtered log you came from.
 
 ## Running it locally

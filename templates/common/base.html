@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {# Runs before the page is drawn, so the phone menu never flashes open: CSS can tell whether JS is on. #}
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
     <title>{% block title %}Task: Force!{% endblock %}</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@400;500;700&family=Barlow+Condensed:wght@700&display=swap');
@@ -94,10 +96,6 @@
         .mode-option.active {
             background: var(--khaki-dark);
             color: var(--cream);
-        }
-
-        @media (max-width: 620px) {
-            .mode-switch { display: none; }
         }
 
         .nav-brand {
@@ -275,6 +273,93 @@
             border-bottom-color: var(--khaki);
         }
 
+                /* ── Phone and narrow-window navigation ───────────────────────────
+           Below 860px the links don't fit beside the logo and the mode switch.
+           With JavaScript, they move into a panel opened by the menu button.
+           Without it, they simply wrap onto a second row. */
+        .nav-toggle { display: none; }
+
+        @media (max-width: 860px) {
+            nav {
+                padding: 0 1rem;
+                flex-wrap: wrap;
+                height: auto;
+                min-height: 56px;
+            }
+
+            .nav-left { gap: 0.75rem; min-height: 56px; }
+            .nav-brand { font-size: 1.15rem; white-space: nowrap; }
+            .mode-option { font-size: 0.7rem; padding: 0.25rem 0.5rem; }
+
+            .nav-links { flex-wrap: wrap; gap: 0.4rem 1.1rem; padding-bottom: 0.6rem; }
+
+            /* Hover menus don't work with a finger: show their content inline instead. */
+            .nav-dropdown {
+                position: static;
+                display: block;
+                min-width: 0;
+                margin: 0.2rem 0 0;
+                padding: 0 0 0 0.75rem;
+                background: none;
+                border: none;
+                border-left: 1px solid var(--olive);
+                border-radius: 0;
+            }
+
+            .js .nav-toggle {
+                display: inline-flex;
+                flex-direction: column;
+                justify-content: center;
+                gap: 4px;
+                width: 40px;
+                height: 40px;
+                padding: 0 9px;
+                background: none;
+                border: 1px solid var(--khaki-dark);
+                border-radius: var(--radius-sm);
+                cursor: pointer;
+            }
+
+            .nav-toggle-bar {
+                display: block;
+                height: 2px;
+                background: var(--khaki);
+                transition: transform 0.15s, opacity 0.15s;
+            }
+
+            .nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+            .nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(2) { opacity: 0; }
+            .nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+
+            .js .nav-links { display: none; }
+
+            .js nav.is-open .nav-links {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 0.2rem;
+                position: absolute;
+                top: 100%;
+                left: 0;
+                right: 0;
+                max-height: calc(100dvh - 56px);
+                overflow-y: auto;
+                padding: 0.75rem 1rem 1rem;
+                background: var(--olive-dark);
+                border-bottom: 2px solid var(--khaki-dark);
+            }
+
+            .js nav.is-open .nav-links > li > a,
+            .js nav.is-open .nav-links-btn { display: inline-block; padding: 0.55rem 0; }
+            .js nav.is-open .nav-dropdown-link,
+            .js nav.is-open .nav-dropdown-button { padding: 0.5rem 0.6rem; }
+            .js nav.is-open .nav-unread { position: static; margin-left: 0.4rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .nav-toggle-bar { transition: none; }
+        }
+
         main {
             flex: 1;
             width: 100%;
@@ -409,7 +494,7 @@
 <body>
 
 {% with url_name=request.resolver_match.url_name %}
-<nav>
+<nav id="site-nav">
     <div class="nav-left">
         <a href="{% url 'index' %}" class="nav-brand">Task<span>:</span> Force!</a>
         {% if user.is_authenticated %}
@@ -422,7 +507,15 @@
         {% endif %}
     </div>
 
-    <ul class="nav-links">
+    {% if user.is_authenticated %}
+    <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Menu">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+    </button>
+    {% endif %}
+
+    <ul class="nav-links" id="nav-links">
         {% if user.is_authenticated %}
             <li class="nav-accordion">
                 <a href="{% url 'all-tasks' %}"
@@ -523,6 +616,7 @@
 
 {% block extra_js %}{% endblock %}
 {% include "common/partials/_dialog_js.html" %}
+{% include "common/partials/_nav_js.html" %}
 </body>
 </html>
 

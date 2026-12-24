@@ -20,6 +20,8 @@
 /* Map container: min-width beats the inline width on narrow screens, so the map scrolls sideways. */
 .deploy-map-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .deploy-map { position: relative; margin: 0 auto; min-width: 640px; --deploy-chrome: 14rem; }
+/* On a phone the whole base still fits: smaller, but no sideways scrolling. */
+@media (max-width: 680px) { .deploy-map { min-width: 0; } }
 .deploy-map svg { display: block; width: 100%; height: auto; }
 
 /* Buildings */

@@ -47,6 +47,7 @@
 
     .item-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 0.7rem;
         padding: 0.45rem 0;
@@ -86,11 +87,11 @@
     }
 
     .item-name {
-        flex: 1;
-        min-width: 0;
+        flex: 1 1 5rem;
+        min-width: 5rem;
         font-size: 0.9rem;
         color: var(--cream-dark);
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
     }
 
     .item-row.done .item-name {
