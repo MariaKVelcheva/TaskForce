@@ -384,6 +384,17 @@ class SiteNavTests(CommonTestCase):
         self.assertNotContains(response, 'class="nav-toggle"')
         self.assertContains(response, reverse("register"))
 
+    def test_only_a_nav_with_a_menu_button_hides_its_links(self):
+        self.client.logout()
+
+        html = self.client.get(reverse("index")).content.decode()
+
+        self.assertIn(".js .nav-toggle ~ .nav-links { display: none; }", html)
+        self.assertNotIn(".js .nav-links { display: none; }", html)
+
+
+
+
 
 class TypeNavTests(CommonTestCase):
     def nav(self):

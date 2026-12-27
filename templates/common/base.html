@@ -291,8 +291,9 @@
             .nav-brand { font-size: 1.15rem; white-space: nowrap; }
             .mode-option { font-size: 0.7rem; padding: 0.25rem 0.5rem; }
 
-            .nav-links { flex-wrap: wrap; gap: 0.4rem 1.1rem; padding-bottom: 0.6rem; }
-
+                        .nav-links { flex-wrap: wrap; gap: 0.4rem 1.1rem; }
+            /* Logged in without JavaScript: the links wrap onto their own row. */
+            .nav-toggle ~ .nav-links { padding-bottom: 0.6rem; }
             /* Hover menus don't work with a finger: show their content inline instead. */
             .nav-dropdown {
                 position: static;
@@ -331,7 +332,7 @@
             .nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(2) { opacity: 0; }
             .nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
 
-            .js .nav-links { display: none; }
+            .js .nav-toggle ~ .nav-links { display: none; }
 
             .js nav.is-open .nav-links {
                 display: flex;
