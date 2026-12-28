@@ -22,6 +22,8 @@ class UnitCommandTests(TestCase):
     def setUp(self):
         self.commander = User.objects.create_user(username="cmd", password="x")
         self.operative = User.objects.create_user(username="op", password="x")
+        create_personal_unit(self.commander)
+        create_personal_unit(self.operative)
 
         self.unit = Unit.objects.create(name="Alpha")
         self.cmd_membership = Membership.objects.create(

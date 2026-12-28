@@ -2,6 +2,8 @@
 
 A task manager for people who find it hard to keep every part of their life in one place.
 
+**Live: [taskforce-imtg.onrender.com](https://taskforce-imtg.onrender.com/)** — the free server sleeps when nobody is using it, so the first page can take about a minute. The [Recruit tour](https://taskforce-imtg.onrender.com/recruit/) needs no account.
+
 Most to-do apps assume you already know how to organise. Task: Force! is built for the opposite case — the shopping you forgot, the workout you meant to do, the flat that needs cleaning, the errand you promised someone else. It keeps all of it in one system, and it offers two ways to look at that system: a plain, text-based mode for getting things done, and a game-like mode for when a list is not enough motivation.
 
 Everything is framed as a military operation. Tasks are **missions**, groups are **units**, messages are **comms**, money is **funds**, and your work earns your avatar **intel points**.
@@ -101,6 +103,7 @@ A mission without a budget of its own shows the unit's funds, labelled as such, 
 - **Django** with **PostgreSQL**
 - **Vanilla JavaScript** — no frontend framework, by choice
 - **SVG** for the map
+- **Gunicorn** and **WhiteNoise** on Render, with the database on Neon
 - Fonts: Barlow Condensed and Share Tech Mono; an olive and khaki palette driven by CSS variables
 
 ## Apps
@@ -222,6 +225,24 @@ Tests:
 ```powershell
 python manage.py test
 ```
+
+## Deployment
+
+The live site runs on a free [Render](https://render.com) web service, with its PostgreSQL database on [Neon](https://neon.com). Every push to `main` deploys.
+
+| Setting | Value |
+| --- | --- |
+| Build command | `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate` |
+| Start command | `gunicorn taskForce.wsgi:application` |
+
+| Environment variable | Purpose |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Required |
+| `DATABASE_URL` | The Neon connection string; replaces the `DB_*` values used locally |
+| `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | SMTP login for password resets, on port 2525; without `EMAIL_HOST`, emails are printed in the logs |
+| `EMAIL_FROM` | The sender address |
+
+`DJANGO_DEBUG` stays unset in production. With debug off, the settings turn on the HTTPS redirect, secure cookies and hashed static files.
 
 ## Possible extensions
 
