@@ -416,6 +416,29 @@
 
         input:focus { border-color: var(--khaki); }
 
+        .password-wrap { position: relative; }
+        .password-wrap input { padding-right: 3rem; }
+
+        .password-toggle {
+            position: absolute;
+            inset: 0 0 0 auto;
+            width: 2.75rem;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            background: none;
+            border: none;
+            color: var(--muted);
+            cursor: pointer;
+        }
+
+        .password-toggle:hover,
+        .password-toggle[aria-pressed="true"] { color: var(--khaki); }
+        .password-toggle:focus-visible { outline: 2px solid var(--khaki); outline-offset: -4px; }
+        .password-toggle[aria-pressed="false"] .password-slash { display: none; }
+
+        input::-ms-reveal { display: none; }
+
         .errorlist { list-style: none; margin-top: 0.35rem; }
 
         .errorlist li {
@@ -618,6 +641,7 @@
 {% block extra_js %}{% endblock %}
 {% include "common/partials/_dialog_js.html" %}
 {% include "common/partials/_nav_js.html" %}
+{% include "common/partials/_password_js.html" %}input:focus { border-color: var(--khaki); }
 </body>
 </html>
 
