@@ -41,6 +41,16 @@ class RegisterTests(TestCase):
 
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
 
+    def test_a_taken_username_shows_an_error(self):
+        User.objects.create_user("newbie")
+
+        for username in ("newbie", "NEWBIE"):
+            with self.subTest(username=username):
+                response = self.register(username=username)
+
+                self.assertContains(response, "A user with that username already exists.")
+                self.assertEqual(User.objects.count(), 1)
+
     def test_safe_next_is_followed(self):
         response = self.register(next_url="/units/")
         self.assertRedirects(response, "/units/", fetch_redirect_response=False)

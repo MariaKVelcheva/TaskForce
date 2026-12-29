@@ -26,7 +26,7 @@ class RegisterForm(UserCreationForm):
 
     def clean_username(self):
         username = super().clean_username()
-        if "@" in username:
+        if username and "@" in username:
             raise forms.ValidationError(_("Usernames can't contain @."))
         return username
 
