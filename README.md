@@ -181,6 +181,8 @@ A few decisions that are easy to miss from the code alone.
 
 **The same pages on a phone.** Below 860px the navigation folds into a menu button — a real `<button>` with `aria-expanded`, closing on Escape or a tap outside — and its sub-menus open inline, since hover menus don't work with a finger. Without JavaScript the links wrap under the logo instead. Item rows let their buttons wrap under a name rather than squeeze it, and grids use `minmax(0, 1fr)`, so no row can push a page sideways.
 
+**Installable, but never out of date.** The site is a progressive web app: it can be added to a phone's home screen, with its own icon and shortcuts to the shopping run and both modes. Its service worker only shows an offline page. It deliberately doesn't store lists, since an old copy of a shared shopping list is worse than none.
+
 **Navigation remembers where you came from.** Links into shared pages carry a `next` parameter, validated against open redirects, so "back" returns you to the location or filtered log you came from.
 
 ## Running it locally

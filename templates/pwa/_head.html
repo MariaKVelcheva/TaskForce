@@ -1,0 +1,13 @@
+{% load static %}
+<link rel="manifest" href="{% url 'manifest' %}">
+<meta name="theme-color" content="#2e3228">
+<link rel="icon" href="{% static 'common/icons/icon.svg' %}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{% static 'common/icons/apple-touch-icon.png' %}">
+<script>
+    // HTTPS only, so not on your own computer: every project you run on
+    // 127.0.0.1:8000 would share this service worker.
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+        navigator.serviceWorker.register("{% url 'service-worker' %}");
+    }
+</script>
+

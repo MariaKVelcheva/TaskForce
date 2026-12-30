@@ -6,6 +6,7 @@
     {# Runs before the page is drawn, so the phone menu never flashes open: CSS can tell whether JS is on. #}
     <script>document.documentElement.classList.replace("no-js", "js");</script>
     <title>{% block title %}Task: Force!{% endblock %}</title>
+    {% include "pwa/_head.html" %}
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@400;500;700&family=Barlow+Condensed:wght@700&display=swap');
 
@@ -641,7 +642,7 @@
 {% block extra_js %}{% endblock %}
 {% include "common/partials/_dialog_js.html" %}
 {% include "common/partials/_nav_js.html" %}
-{% include "common/partials/_password_js.html" %}input:focus { border-color: var(--khaki); }
+{% include "common/partials/_password_js.html" %}
 </body>
 </html>
 

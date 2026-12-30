@@ -1,51 +1,25 @@
-{% extends 'common/base.html' %}
+{% extends 'accounts/auth_base.html' %}
 
 {% block title %}Enlist — Task: Force!{% endblock %}
 
-{% block content %}
+{% block heading %}Enlist{% endblock %}
+{% block subheading %}Create your operative profile{% endblock %}
+{% block panel_header %}// New operative registration{% endblock %}
 
-<div style="max-width: 420px; margin: 0 auto;">
-
-    <div style="margin-bottom: 2rem; text-align: center;">
-        <h1 style="font-family: 'Barlow Condensed', sans-serif; font-size: 1.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--khaki);">Enlist</h1>
-        <p style="font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-top: 0.4rem;">Create your operative profile</p>
-    </div>
-
-    <div class="panel">
-        <div class="panel-header">// New operative registration</div>
-
-        <form method="post" novalidate>
-            {% csrf_token %}
-
-            {% for field in form %}
-            <div class="form-group">
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}
-                {% if field.errors %}
-                <ul class="errorlist">
-                    {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
-                </ul>
-                {% endif %}
-                {% if field.help_text %}
-                <div class="field-help">{{ field.help_text }}</div>
-                {% endif %}
-            </div>
-            {% endfor %}
-
-            <p class="field-help" style="margin-bottom: 0.5rem;">
-                Email is optional. You'll get a personal base with your own grocery list, pantry, chores and training.
-            </p>
-
-            <div style="margin-top: 1.25rem;">
-                <button type="submit" class="btn btn-primary" style="width: 100%;">Deploy operative</button>
-            </div>
-        </form>
-    </div>
-
-    <p class="text-center mt-1" style="font-size: 0.83rem; color: var(--muted);">
-        Already enlisted? <a href="{% url 'login' %}" style="color: var(--khaki); text-decoration: none;">Log in</a>
+{% block card %}
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% include "accounts/partials/_form_fields.html" %}
+    <p class="field-help">
+        Email is optional, but without one you can't reset a forgotten password. You'll get a personal base with your own grocery list, pantry, chores and training.
     </p>
-
-</div>
-
+    <div class="auth-actions">
+        <button type="submit" class="btn btn-primary">Deploy operative</button>
+    </div>
+</form>
 {% endblock %}
+
+{% block below %}
+<p class="auth-links">Already enlisted? <a href="{% url 'login' %}">Log in</a></p>
+{% endblock %}
+
